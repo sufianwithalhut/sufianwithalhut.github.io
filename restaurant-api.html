@@ -242,6 +242,8 @@ http_response_code(200);</code></pre>
   <tr><td><code>409</code></td><td><code>cancelled</code></td><td>تعديل طلبٍ ملغى. أرسلوه طلباً جديداً برقمٍ جديد.</td></tr>
   <tr><td><code>409</code></td><td><code>in_progress</code></td><td>الرقم نفسه قيد الإنشاء الآن. أعيدوا بعد ثوانٍ.</td></tr>
   <tr><td><code>422</code></td><td>اسم الحقل</td><td>حقلٌ ناقص أو غير صالح، و<code>field</code> يسمّيه.</td></tr>
+  <tr><td><code>403</code></td><td><code>not_linked</code></td><td>مسارات «اتحاد المتاجر» (القسم ١١) قبل أن تفعّل الإدارة ربط الكاشير لمطعمكم.</td></tr>
+  <tr><td><code>409</code></td><td><code>already_accepted</code></td><td>اعتذارٌ عن طلب اتحادٍ مقبول. استعملوا <code>/cancel</code> قبل استلام الكابتن.</td></tr>
   <tr><td><code>429</code></td><td><code>rate_limited</code></td><td>أكثر من ٦٠ نداءً في الدقيقة.</td></tr>
   <tr><td><code>500</code></td><td><code>server</code></td><td>عطلٌ مؤقّت. أعيدوا بالرقم نفسه، ولن يتكرّر الطلب.</td></tr>
 </table></div>
@@ -253,6 +255,116 @@ http_response_code(200);</code></pre>
   <li>ضعوا رابط الإشعارات وتأكّدوا أنّ التوقيع يُقبل عندكم.</li>
 </ol>
 <p class="en">Start with <code>"test": true</code> (validates and previews the order exactly as the captain will see it, without creating anything), then send one real order with the delivery company watching.</p>
+
+<h2 id="ittihad">11. طلبات «اتحاد المتاجر» إلى الكاشير</h2>
+<p>الأقسام السابقة اتّجاهٌ واحد: <b>نظامكم يرسل لنا</b> طلب توصيل. هذا القسم الاتّجاه الآخر: <b>الزبون يطلب من مطعمكم في تطبيق «اتحاد المتاجر»</b>، فيصل الطلب إلى الكاشير وحده، فيطبعه ويقبله، والكابتن يأتي في وقته. لا يحتاج الموظّف إلّا للإلغاء عند الضرورة.</p>
+<p class="en">The opposite direction: customers order from your restaurant in the Ittihad Stores app; your cashier pulls each new order, prints it, accepts it, and receives its status until delivery. Same base URL and same key. Works from a cashier PC on a local network: you call us, we never call you.</p>
+<div class="card">
+  <p><b>بالعنوان نفسه والمفتاح نفسه.</b> تفعّله إدارة سفيان لمطعمكم مرّةً واحدة. قبل التفعيل ترجع المسارات <code>403 not_linked</code>.</p>
+  <p><b>كيف يعمل:</b> عندنا لكلّ مطعمٍ «صندوق». كلّ طلبٍ جديد وكلّ تغيّرٍ في حاله يُكتب فيه. وحاسوب الكاشير يسحبه كلّ ٥ ثوانٍ. لا حاجة لعنوانٍ لكم على الإنترنت.</p>
+</div>
+<div class="tbl"><table>
+  <tr><th>المسار</th><th>العمل</th></tr>
+  <tr><td><span class="m">GET</span> <code>/v1/ittihad/orders?after={cursor}</code></td><td>الطلبات الجديدة والتغيّرات منذ آخر سحبة. نادوه كلّ <code>poll_after_s</code> ثانية (٥ عادةً).</td></tr>
+  <tr><td><span class="m">POST</span> <code>/v1/ittihad/orders/{order_id}/accept</code></td><td>القبول، مع وقت التجهيز بالدقائق <code>{"prep_min": 20}</code>.</td></tr>
+  <tr><td><span class="m">POST</span> <code>/v1/ittihad/orders/{order_id}/decline</code></td><td>الاعتذار <b>قبل القبول</b>: <code>{"reason": "busy" | "item" | "closed" | "other", "item": "اسم الصنف"}</code>.</td></tr>
+  <tr><td><span class="m">POST</span> <code>/v1/ittihad/orders/{order_id}/cancel</code></td><td>الإلغاء <b>بعد القبول وقبل استلام الكابتن</b>: <code>{"reason": "…"}</code>.</td></tr>
+  <tr><td><span class="m">GET</span> <code>/v1/ittihad/orders/{order_id}</code></td><td>الطلب كاملاً وحاله الآن.</td></tr>
+</table></div>
+
+<h3>السحب — الجواب</h3>
+<pre><code>GET /v1/ittihad/orders?after=1796000000000
+{
+  "ok": true,
+  "orders": [
+    {
+      "order_id": "HUT-1796000123-2888123a",
+      "status": "new",
+      "status_ar": "طلبٌ جديد — اطبعه واقبله",
+      "at": "2026-12-01T15:02:03.000Z",
+      "order": {
+        "order_id": "HUT-1796000123-2888123a",
+        "source": "ittihad",
+        "status": "new",
+        "created_at": "2026-12-01T15:02:03.000Z",
+        "customer": { "name": "أحمد", "phone": "07801234567" },
+        "address": { "area": "حي الواسطي", "landmark": "قرب الجامع", "lat": 35.46, "lng": 44.38,
+                     "map_link": "https://maps.google.com/?q=35.460000,44.380000" },
+        "items": [
+          { "id": "a1b2c3", "name": "تكة لحم", "qty": 2, "unit_price": 8000, "total": 16000 },
+          { "id": "d4e5f6", "name": "لبن", "qty": 1, "unit_price": 1000, "total": 1000 }
+        ],
+        "note": "بدون بصل",
+        "subtotal": 17000,
+        "delivery_fee": 3000,
+        "discount": 0,
+        "total": 20000,
+        "payment": "cash_on_delivery"
+      }
+    },
+    { "order_id": "HUT-1795999900-2888777b", "status": "captain_assigned", "status_ar": "…",
+      "at": "2026-12-01T15:01:40.000Z", "captain": { "name": "علي", "phone": "07709999999" } },
+    { "order_id": "HUT-1795999000-2888555c", "status": "cancelled", "cancelled_by": "customer",
+      "cancelled_by_ar": "ألغاه الزبون", "at": "2026-12-01T15:00:10.000Z" }
+  ],
+  "cursor": 1796000113000,
+  "more": false,
+  "poll_after_s": 5
+}</code></pre>
+<ul>
+  <li><b>ابدأوا بـ<code>after=0</code></b>، ثمّ أرسلوا في كلّ سحبةٍ <code>cursor</code> الذي رجع في السابقة. احفظوه عندكم، فإن أُطفئ الحاسوب تكملون من حيث توقّفتم.</li>
+  <li><b>قد يصل الحدث نفسه مرّتين</b>: المؤشّر يتأخّر عشر ثوانٍ عمداً حتى لا يضيع تغيّر. <b>اطبعوا الطلب مرّةً واحدة لكلّ <code>order_id</code></b>، وتجاهلوا الحال المكرّرة.</li>
+  <li><code>order</code> كاملاً يأتي مع <code>new</code>. ولمعرفة الطلب كاملاً في أيّ وقتٍ نادوا <code>GET /v1/ittihad/orders/{order_id}</code>.</li>
+  <li><code>more: true</code> يعني أنّ في الصندوق أكثر من ٥٠ حدثاً، فاسحبوا فوراً مرّةً أخرى.</li>
+</ul>
+
+<h3>الحالات — بالترتيب</h3>
+<div class="tbl"><table>
+  <tr><th><code>status</code></th><th>المعنى</th><th>ماذا يفعل الكاشير</th></tr>
+  <tr><td><code>new</code></td><td>طلبٌ جديد ينتظر قراركم</td><td>اطبعوا وصل الكاشير والمطبخ، ثمّ <code>accept</code></td></tr>
+  <tr><td><code>accepted</code></td><td>مقبول، قيد التجهيز</td><td>—</td></tr>
+  <tr><td><code>searching</code></td><td>يبحث النظام عن كابتن</td><td>—</td></tr>
+  <tr><td><code>captain_assigned</code></td><td>قبل الكابتن وهو في طريقه إليكم (مع <code>captain</code>)</td><td>اعرضوا اسمه ورقمه</td></tr>
+  <tr><td><code>at_restaurant</code></td><td>الكابتن عندكم</td><td>سلّموه الطلب</td></tr>
+  <tr><td><code>picked_up</code></td><td>استلمه وهو في الطريق إلى الزبون</td><td>—</td></tr>
+  <tr><td><code>delivered</code></td><td>سُلّم</td><td>أغلقوا الطلب</td></tr>
+  <tr><td><code>cancelled</code></td><td>أُلغي، ومعه <code>cancelled_by</code>: <code>customer</code> · <code>restaurant</code> · <code>timeout</code> · <code>delivery</code></td><td>أوقفوا تجهيزه</td></tr>
+</table></div>
+
+<h3>القبول</h3>
+<pre><code>POST /v1/ittihad/orders/HUT-1796000123-2888123a/accept
+{ "prep_min": 20 }
+
+{ "ok": true, "order_id": "HUT-…", "status": "accepted", "prep_min": 20,
+  "ready_at": "2026-12-01T15:22:05.000Z", "captain_requested_at": "2026-12-01T15:12:05.000Z" }</code></pre>
+<ul>
+  <li><code>prep_min</code>: <code>10</code> · <code>15</code> · <code>20</code> · <code>30</code> · <code>45</code>. أيّ رقمٍ آخر يُرفع إلى أقرب قيمةٍ أعلى منها، وغيابه يعني ٢٠. الكابتن يُطلب قبل الجاهزيّة بنحو عشر دقائق، و<code>10</code> يطلبه فوراً.</li>
+  <li>إعادة القبول بعد انقطاعٍ آمنة: ترجع <code>"already": true</code>.</li>
+  <li><b>اقبلوا خلال دقيقة.</b> إن لم يُقبل الطلب خلال ٦٠ ثانية (حاسوبٌ مطفأ أو بلا إنترنت) يرنّ في لوحة المطعم وتطبيقه كأيّ طلب اتحاد، فيقبله الموظّف من هناك. وبعد ٨ دقائق بلا قبولٍ يُلغى ويُعتذر للزبون.</li>
+</ul>
+
+<h3>الاعتذار والإلغاء</h3>
+<pre><code>POST /v1/ittihad/orders/{order_id}/decline   { "reason": "item", "item": "تكة لحم" }
+POST /v1/ittihad/orders/{order_id}/cancel    { "reason": "نفد اللحم" }</code></pre>
+<ul>
+  <li><code>decline</code> قبل القبول فقط. <code>"closed"</code> <b>يغلق متجركم في التطبيق</b> حتى تفتحوه من اللوحة، فلا تستعملوه إلّا إن أُغلق المطعم فعلاً.</li>
+  <li><code>cancel</code> بعد القبول وقبل استلام الكابتن. والزبون يرى «اعتذر المطعم». بعد الاستلام يرجع <code>409 too_late</code>.</li>
+</ul>
+
+<p class="note">⚠️ لا ترسلوا طلب «اتحاد المتاجر» مرّةً ثانية عبر <code>POST /v1/orders</code> (القسم ٣)، ولا تتركوا «جسر الطابعة» يرسل وصله. كابتنه يأتي من الاتحاد. إن أرسلتموه بـ<code>ref</code> يساوي <code>order_id</code> يرجع <code>"duplicate": true</code> بلا كابتنٍ ثانٍ. أمّا برقمٍ آخر من عندكم فسيخرج له <b>كابتنٌ ثانٍ</b>.</p>
+
+<h3>حلقة الكاشير — مثال</h3>
+<pre><code>cursor = load() or 0
+every poll_after_s seconds:
+    r = GET /v1/ittihad/orders?after=cursor
+    for e in r.orders:
+        if e.status == "new" and not printed(e.order_id):
+            print_receipt(e.order); print_kitchen(e.order); mark_printed(e.order_id)
+            POST /v1/ittihad/orders/{e.order_id}/accept  {"prep_min": 20}
+        else:
+            update_status(e.order_id, e.status, e.captain, e.cancelled_by)
+    cursor = r.cursor; save(cursor)</code></pre>
+<p class="en">Poll every <code>poll_after_s</code> seconds with the last <code>cursor</code> (start with 0; persist it). Events may repeat within a 10-second window: print once per <code>order_id</code>. Accept within 60 s, otherwise the order also rings in the restaurant panel; it is auto-cancelled after 8 minutes without a decision. Never re-send an Ittihad order through POST /v1/orders or the print bridge: its captain is dispatched by Ittihad.</p>
 
 <footer>من الحوت · توصيل سفيان — للمطاعم المرتبطة بسفيان. المفتاح يُصدَر ويُبدَّل ويُطفأ من إدارة سفيان.</footer>
 </div>
