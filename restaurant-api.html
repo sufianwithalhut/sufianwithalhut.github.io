@@ -269,8 +269,22 @@ http_response_code(200);</code></pre>
   <tr><td><span class="m">POST</span> <code>/v1/ittihad/orders/{order_id}/accept</code></td><td>القبول، مع وقت التجهيز بالدقائق <code>{"prep_min": 20}</code>.</td></tr>
   <tr><td><span class="m">POST</span> <code>/v1/ittihad/orders/{order_id}/decline</code></td><td>الاعتذار <b>قبل القبول</b>: <code>{"reason": "busy" | "item" | "closed" | "other", "item": "اسم الصنف"}</code>.</td></tr>
   <tr><td><span class="m">POST</span> <code>/v1/ittihad/orders/{order_id}/cancel</code></td><td>الإلغاء <b>بعد القبول وقبل استلام الكابتن</b>: <code>{"reason": "…"}</code>.</td></tr>
+  <tr><td><span class="m">POST</span> <code>/v1/ittihad/orders/{order_id}/update</code></td><td>تعديل الطلب قبل استلام الكابتن: الطلب <b>كاملاً</b> بعد التعديل (انظر «التعديل» أدناه).</td></tr>
   <tr><td><span class="m">GET</span> <code>/v1/ittihad/orders/{order_id}</code></td><td>الطلب كاملاً وحاله الآن.</td></tr>
 </table></div>
+<div class="card">
+  <p><b>قاعدة الصندوق — ليطابق صندوقُكم وعددُ طلباتكم الاتحادَ دائماً:</b></p>
+  <div class="tbl"><table>
+    <tr><th>الحدث</th><th>في نظامكم</th></tr>
+    <tr><td><code>new</code></td><td>سجّلوه بيعاً (الأصناف والكميّات والأسعار كما وصلت) واطبعوه، ثمّ <code>accept</code>.</td></tr>
+    <tr><td><code>updated</code></td><td>عُدّل الطلب: <b>استبدلوا</b> البيع بالنسخة الجديدة الكاملة في <code>order</code> (الأصناف والمجموع).</td></tr>
+    <tr><td><code>cancelled</code></td><td>ألغوا البيع (إبطال) أيّاً كان من ألغاه: <code>cancelled_by</code> = <code>customer</code> · <code>restaurant</code> · <code>timeout</code> · <code>delivery</code> (الإدارة أو التوصيل).</td></tr>
+    <tr><td><code>delivered</code></td><td>أغلقوا البيع مدفوعاً.</td></tr>
+    <tr><td><code>refused: true</code></td><td>مع <code>cancelled</code> أو <code>delivered</code>: الزبون رفض الاستلام عند الباب ⇒ سجّلوه <b>مرتجعاً</b> لا بيعاً.</td></tr>
+  </table></div>
+  <p><b>قيمة البيع عندكم = <code>subtotal</code></b> (مجموع الأصناف). أجرة التوصيل (<code>delivery_fee</code>) للكابتن، و<code>discount</code> خصمٌ من الاتحاد على التوصيل لا يمسّ مبلغ المطعم. <code>total</code> = ما يدفعه الزبون للكابتن عند الباب.</p>
+  <p class="en">POS rule: new ⇒ create the sale; updated ⇒ replace it with the attached full order; cancelled (any party) ⇒ void it; delivered ⇒ close it as paid; refused:true ⇒ record a return, not a sale. The restaurant's sale amount is <code>subtotal</code>; the delivery fee belongs to the captain.</p>
+</div>
 
 <h3>السحب — الجواب</h3>
 <pre><code>GET /v1/ittihad/orders?after=1796000000000
@@ -291,8 +305,8 @@ http_response_code(200);</code></pre>
         "address": { "area": "حي الواسطي", "landmark": "قرب الجامع", "lat": 35.46, "lng": 44.38,
                      "map_link": "https://maps.google.com/?q=35.460000,44.380000" },
         "items": [
-          { "id": "a1b2c3", "name": "تكة لحم", "qty": 2, "unit_price": 8000, "total": 16000 },
-          { "id": "d4e5f6", "name": "لبن", "qty": 1, "unit_price": 1000, "total": 1000 }
+          { "line": 0, "id": "a1b2c3", "name": "تكة لحم", "qty": 2, "unit_price": 8000, "total": 16000 },
+          { "line": 1, "id": "d4e5f6", "name": "لبن", "qty": 1, "unit_price": 1000, "total": 1000 }
         ],
         "note": "بدون بصل",
         "subtotal": 17000,
@@ -351,6 +365,24 @@ POST /v1/ittihad/orders/{order_id}/cancel    { "reason": "نفد اللحم" }</
   <li><code>cancel</code> بعد القبول وقبل استلام الكابتن. والزبون يرى «اعتذر المطعم». بعد الاستلام يرجع <code>409 too_late</code>.</li>
 </ul>
 
+<h3>التعديل — <span class="m">POST</span> <code>/v1/ittihad/orders/{order_id}/update</code></h3>
+<p>إن تغيّر الطلب عندكم (صنفٌ نفد، أو طلب الزبون زيادةً أو نقصاً) أرسلوا <b>الطلب كاملاً بعد التعديل</b>، فيُعاد حساب المبلغ ويصل الكابتنَ الذي قبله إشعارٌ بالمبلغ الجديد، ويراه الزبون في تتبّعه:</p>
+<pre><code>POST /v1/ittihad/orders/HUT-1796000123-2888123a/update
+{
+  "items": [
+    { "line": 0, "qty": 3 },
+    { "id": "d4e5f6", "qty": 1 }
+  ]
+}</code></pre>
+<ul>
+  <li><code>{"line": 0, "qty": 3}</code>: سطرٌ قائم برقمه وكميّته الجديدة — اسمه وسعره كما طلبه الزبون.</li>
+  <li><code>{"id": "d4e5f6", "qty": 1}</code>: صنفٌ جديد من قائمتكم في الاتحاد بسعره اليوم (<code>v</code> لرقم الحجم و<code>x</code> لأرقام الخيارات إن كان للصنف أحجامٌ أو خيارات).</li>
+  <li>السطر الذي لا ترسلونه <b>يُحذف</b>. ولإلغاء الطلب كلّه استعملوا <code>cancel</code>.</li>
+  <li>قبل استلام الكابتن وحده (قبل القبول أو بعده). بعد الاستلام <code>409 too_late</code>، والملغى <code>409 cancelled</code>.</li>
+  <li>الجواب الطلبُ كاملاً بعد التعديل (<code>subtotal</code> و<code>total</code> الجديدان و<code>edits</code>)، ويصلكم أيضاً حدث <code>updated</code>. وإن أرسلتموه كما هو يرجع <code>"unchanged": true</code>.</li>
+  <li>أرقام الأسطر <code>line</code> في <code>order.items[].line</code>، ورموز الأصناف <code>id</code> هي رموز قائمتكم في الاتحاد.</li>
+</ul>
+
 <p class="note">⚠️ لا ترسلوا طلب «اتحاد المتاجر» مرّةً ثانية عبر <code>POST /v1/orders</code> (القسم ٣)، ولا تتركوا «جسر الطابعة» يرسل وصله. كابتنه يأتي من الاتحاد. إن أرسلتموه بـ<code>ref</code> يساوي <code>order_id</code> يرجع <code>"duplicate": true</code> بلا كابتنٍ ثانٍ. أمّا برقمٍ آخر من عندكم فسيخرج له <b>كابتنٌ ثانٍ</b>.</p>
 
 <h3>حلقة الكاشير — مثال</h3>
@@ -364,7 +396,7 @@ every poll_after_s seconds:
         else:
             update_status(e.order_id, e.status, e.captain, e.cancelled_by)
     cursor = r.cursor; save(cursor)</code></pre>
-<p class="en">Poll every <code>poll_after_s</code> seconds with the last <code>cursor</code> (start with 0; persist it). Events may repeat within a 10-second window: print once per <code>order_id</code>. Accept within 60 s, otherwise the order also rings in the restaurant panel; it is auto-cancelled after 8 minutes without a decision. Never re-send an Ittihad order through POST /v1/orders or the print bridge: its captain is dispatched by Ittihad.</p>
+<p class="en">Poll every <code>poll_after_s</code> seconds with the last <code>cursor</code> (start with 0; persist it). Events may repeat within a 10-second window: print once per <code>order_id</code>. Accept within 60 s, otherwise the order also rings in the restaurant panel; it is auto-cancelled after 8 minutes without a decision. Never re-send an Ittihad order through POST /v1/orders or the print bridge: its captain is dispatched by Ittihad. To change an order before pickup, POST the complete order to /v1/ittihad/orders/{id}/update (existing lines as {line, qty}, new ones as {id, qty}).</p>
 
 <footer>من الحوت · توصيل سفيان — للمطاعم المرتبطة بسفيان. المفتاح يُصدَر ويُبدَّل ويُطفأ من إدارة سفيان.</footer>
 </div>
