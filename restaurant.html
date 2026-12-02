@@ -6846,6 +6846,21 @@ function ittItems(it) {
  return '<ul class="itt-items" data-noku>' + (it.items || []).map(x => "<li><b>" + ittN(x.q) + " ×</b>" + ittEsc(x.n) + "<span>" + ittN(x.q * x.pr) + "</span></li>").join("") + "</ul>" + (it.note ? '<div class="itt-note" data-noku>ملاحظة الزبون: ' + ittEsc(it.note) + "</div>" : "");
 }
 
+function ittPh(o) {
+ const p = String(o && o.custPh || "");
+ return /^0?7\d{9}$/.test(p) ? p[0] === "0" ? p : "0" + p : "";
+}
+
+function ittPhHtml(o) {
+ const p = ittPh(o);
+ return p ? ' · الزبون <a href="tel:' + p + '" dir="ltr" data-noku style="color:inherit;font-weight:700;text-decoration:underline">' + p + "</a>" : "";
+}
+
+function ittCxHtml(o, id) {
+ const it = o.itt || {};
+ return '<button type="button" class="itt-no" onclick="ittCxOpen(\'' + id + "')\">ألغِ الطلب (قبل استلام الكابتن)</button>" + '<div class="itt-why" id="ittCx-' + id + '" hidden><span class="lbl">سبب الإلغاء — يصل للزبون:</span>' + (it.items || []).map(x => '<button type="button" data-noku onclick="ittCancel(\'' + id + "','item','" + jss(x.n) + "')\">نفد: " + ittEsc(x.n) + "</button>").join("") + '<button type="button" onclick="ittCancel(\'' + id + "','busy')\">مزدحم جدّاً</button><button type=\"button\" onclick=\"ittCancel('" + id + "','cust')\">الزبون طلب الإلغاء</button>" + '<button type="button" onclick="ittCancel(\'' + id + "','other')\">سبب آخر</button></div>";
+}
+
 function ittCardHtml(o) {
  const it = o.itt || {}, id = sid(o.id), now = Date.now();
  const area = String(o.area || "").replace(/\s*\(.*\)\s*$/, "");
@@ -6853,17 +6868,17 @@ function ittCardHtml(o) {
  const ago = Math.max(0, Math.round((now - (Number(it.at) || now)) / 6e4));
  if (o.status === "res_accepted") {
   const rel = Number(it.rel_at) || 0;
-  return '<div class="itt-in acc" id="order-' + id + '"><div class="itt-top"><span class="itt-badge"><i data-lucide="check-circle-2"></i>قبلته — يُجهَّز (اتحاد)</span><span class="itt-cd">' + (rel > now ? "الكابتن بعد ~" + ittN(Math.ceil((rel - now) / 6e4)) + " د" : "نرسل الكابتن الآن") + "</span></div>" + '<div class="itt-meta">إلى ' + ittEsc(area) + src + " · جاهز خلال ~" + ittN(it.prep || 0) + " د</div>" + ittItems(it) + ittMoney(it) + ittPrintRow(id) + "</div>";
+  return '<div class="itt-in acc" id="order-' + id + '"><div class="itt-top"><span class="itt-badge"><i data-lucide="check-circle-2"></i>قبلته — يُجهَّز (اتحاد)</span><span class="itt-cd">' + (rel > now ? "الكابتن بعد ~" + ittN(Math.ceil((rel - now) / 6e4)) + " د" : "نرسل الكابتن الآن") + "</span></div>" + '<div class="itt-meta">إلى ' + ittEsc(area) + src + ittPhHtml(o) + " · جاهز خلال ~" + ittN(it.prep || 0) + " د</div>" + ittItems(it) + ittMoney(it) + ittPrintRow(id) + ittCxHtml(o, id) + "</div>";
  }
  const left = Math.max(0, Math.ceil(((Number(it.cancel_at) || now) - now) / 6e4));
  const late = now >= (Number(it.warn_at) || Infinity);
  const p = ittPrepSel[o.id] || ITM.data && ITM.data.store && ITM.data.store.p || 20;
- return '<div class="itt-in" id="order-' + id + '"><div class="itt-top"><span class="itt-badge"><i data-lucide="store"></i>طلب جديد من الاتحاد</span><span class="itt-cd ' + (late ? "late" : "") + '">' + (left > 0 ? "باقي " + ittN(left) + " د للردّ" : "يُلغى الآن") + "</span></div>" + '<div class="itt-meta">' + (ago ? "قبل " + ittN(ago) + " د" : "الآن") + " · إلى " + ittEsc(area) + src + "</div>" + ittItems(it) + ittMoney(it) + '<div class="itt-pl">يكون جاهزاً خلال</div><div class="itt-preps">' + ITT_PREPS.map(m => '<button type="button" class="' + (m === p ? "on" : "") + '" onclick="ittPrep(\'' + id + "'," + m + ')">' + ittN(m) + " د</button>").join("") + "</div>" + '<button type="button" class="itt-ok" onclick="ittAccept(\'' + id + '\', this)"><i data-lucide="check"></i>اقبل الطلب · جاهز خلال ' + ittN(p) + " د</button>" + '<button type="button" class="itt-no" onclick="ittDeclineOpen(\'' + id + "')\">اعتذر (مغلق · صنف غير متوفّر)</button>" + '<div class="itt-why" id="ittWhy-' + id + '" hidden><span class="lbl">سبب الاعتذار — يصل للزبون:</span>' + '<button type="button" onclick="ittDecline(\'' + id + "','closed')\">مغلق الآن</button><button type=\"button\" onclick=\"ittDecline('" + id + "','busy')\">مزدحم جدّاً</button>" + (it.items || []).map(x => '<button type="button" data-noku onclick="ittDecline(\'' + id + "','item','" + jss(x.n) + "')\">غير متوفّر: " + ittEsc(x.n) + "</button>").join("") + '<button type="button" onclick="ittDecline(\'' + id + "','other')\">سبب آخر</button></div>" + '<small class="itt-hint">بعد القبول نرسل الكابتن قبل جاهزيّته بدقائق. وإن لم تردّ خلال ' + ittN(Math.round(((Number(it.cancel_at) || 0) - (Number(it.at) || 0)) / 6e4) || 8) + " دقائق يُلغى ونعتذر للزبون.</small></div>";
+ return '<div class="itt-in" id="order-' + id + '"><div class="itt-top"><span class="itt-badge"><i data-lucide="store"></i>طلب جديد من الاتحاد</span><span class="itt-cd ' + (late ? "late" : "") + '">' + (left > 0 ? "باقي " + ittN(left) + " د للردّ" : "يُلغى الآن") + "</span></div>" + '<div class="itt-meta">' + (ago ? "قبل " + ittN(ago) + " د" : "الآن") + " · إلى " + ittEsc(area) + src + ittPhHtml(o) + "</div>" + ittItems(it) + ittMoney(it) + '<div class="itt-pl">يكون جاهزاً خلال</div><div class="itt-preps">' + ITT_PREPS.map(m => '<button type="button" class="' + (m === p ? "on" : "") + '" onclick="ittPrep(\'' + id + "'," + m + ')">' + ittN(m) + " د</button>").join("") + "</div>" + '<button type="button" class="itt-ok" onclick="ittAccept(\'' + id + '\', this)"><i data-lucide="check"></i>اقبل الطلب · جاهز خلال ' + ittN(p) + " د</button>" + '<button type="button" class="itt-no" onclick="ittDeclineOpen(\'' + id + "')\">اعتذر (مغلق · صنف غير متوفّر)</button>" + '<div class="itt-why" id="ittWhy-' + id + '" hidden><span class="lbl">سبب الاعتذار — يصل للزبون:</span>' + '<button type="button" onclick="ittDecline(\'' + id + "','closed')\">مغلق الآن</button><button type=\"button\" onclick=\"ittDecline('" + id + "','busy')\">مزدحم جدّاً</button>" + (it.items || []).map(x => '<button type="button" data-noku onclick="ittDecline(\'' + id + "','item','" + jss(x.n) + "')\">غير متوفّر: " + ittEsc(x.n) + "</button>").join("") + '<button type="button" onclick="ittDecline(\'' + id + "','other')\">سبب آخر</button></div>" + '<small class="itt-hint">بعد القبول نرسل الكابتن قبل جاهزيّته بدقائق. وإن لم تردّ خلال ' + ittN(Math.round(((Number(it.cancel_at) || 0) - (Number(it.at) || 0)) / 6e4) || 8) + " دقائق يُلغى ونعتذر للزبون.</small></div>";
 }
 
 function ittMiniHtml(o) {
  const it = o.itt || {};
- return '<details class="itt-mini"><summary><i data-lucide="store" style="width:15px;height:15px"></i>من الاتحاد · الزبون يدفع ' + ittN(it.total) + " د.ع · عمولة صفر</summary><ul data-noku>" + (it.items || []).map(x => "<li>" + ittN(x.q) + " × " + ittEsc(x.n) + "</li>").join("") + "</ul>" + (it.note ? "<div data-noku>ملاحظة: " + ittEsc(it.note) + "</div>" : "") + ittPrintRow(sid(o.id), true) + '<button type="button" class="rep" onclick="ittReport(\'' + sid(o.id) + "')\">الزبون وهميّ؟ أبلغنا</button></details>";
+ return '<details class="itt-mini"><summary><i data-lucide="store" style="width:15px;height:15px"></i>من الاتحاد · الزبون يدفع ' + ittN(it.total) + " د.ع · عمولة صفر</summary>" + (ittPh(o) ? '<div data-noku>الزبون: <a href="tel:' + ittPh(o) + '" dir="ltr" style="font-weight:700">' + ittPh(o) + "</a></div>" : "") + "<ul data-noku>" + (it.items || []).map(x => "<li>" + ittN(x.q) + " × " + ittEsc(x.n) + "</li>").join("") + "</ul>" + (it.note ? "<div data-noku>ملاحظة: " + ittEsc(it.note) + "</div>" : "") + ittPrintRow(sid(o.id), true) + '<button type="button" class="rep" onclick="ittReport(\'' + sid(o.id) + "')\">الزبون وهميّ؟ أبلغنا</button></details>";
 }
 
 const ittCanPrint = () => !window.SufyanRes && typeof window.print === "function";
@@ -6900,7 +6915,7 @@ window.ittPrint = function(id) {
   minute: "2-digit"
  });
  const rows = (it.items || []).map(x => '<tr><td class="q">' + N(x.q) + "×</td><td>" + E(x.n) + '</td><td class="p">' + N(x.q * x.pr) + "</td></tr>").join("");
- const doc = '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + E(currentResName || "وصل") + "</title><style>" + "@page{size:80mm auto;margin:3mm}*{box-sizing:border-box}body{margin:0;width:74mm;font-family:Tahoma,Arial,sans-serif;font-size:13px;color:#000}" + "h1{font-size:17px;margin:0 0 2px;text-align:center}.c{text-align:center}.b{font-weight:bold}.big{font-size:16px}hr{border:0;border-top:1px dashed #000;margin:6px 0}" + "table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.q{width:9mm;font-weight:bold}td.p{text-align:left;white-space:nowrap}.row{display:flex;justify-content:space-between}" + "</style></head><body>" + "<h1>" + E(currentResName || "") + '</h1><div class="c b">اتحاد المتاجر · عمولة صفر</div><div class="c">' + t + " · " + E(area) + "</div><hr>" + "<table>" + rows + "</table>" + (it.note ? '<hr><div class="b">ملاحظة: ' + E(it.note) + "</div>" : "") + "<hr>" + '<div class="row"><span>ثمن الطلب</span><span>' + N(it.sub) + '</span></div><div class="row"><span>التوصيل (يدفعه الزبون)</span><span>' + N(it.fee) + "</span></div>" + '<div class="row b big"><span>يدفع الزبون للكابتن</span><span>' + N(it.total) + "</span></div><hr>" + '<div class="c">جاهز خلال ~' + N(it.prep || 0) + ' د · الدفع نقداً عند الاستلام</div><div class="c">ثمن الطلب يرجع لك مع الكابتن</div>' + "</body></html>";
+ const doc = '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + E(currentResName || "وصل") + "</title><style>" + "@page{size:80mm auto;margin:3mm}*{box-sizing:border-box}body{margin:0;width:74mm;font-family:Tahoma,Arial,sans-serif;font-size:13px;color:#000}" + "h1{font-size:17px;margin:0 0 2px;text-align:center}.c{text-align:center}.b{font-weight:bold}.big{font-size:16px}hr{border:0;border-top:1px dashed #000;margin:6px 0}" + "table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.q{width:9mm;font-weight:bold}td.p{text-align:left;white-space:nowrap}.row{display:flex;justify-content:space-between}" + "</style></head><body>" + "<h1>" + E(currentResName || "") + '</h1><div class="c b">اتحاد المتاجر · عمولة صفر</div><div class="c">' + t + " · " + E(area) + "</div>" + (ittPh(o) ? '<div class="c b">الزبون: ' + E(ittPh(o)) + "</div>" : "") + "<hr>" + "<table>" + rows + "</table>" + (it.note ? '<hr><div class="b">ملاحظة: ' + E(it.note) + "</div>" : "") + "<hr>" + '<div class="row"><span>ثمن الطلب</span><span>' + N(it.sub) + '</span></div><div class="row"><span>التوصيل (يدفعه الزبون)</span><span>' + N(it.fee) + "</span></div>" + '<div class="row b big"><span>يدفع الزبون للكابتن</span><span>' + N(it.total) + "</span></div><hr>" + '<div class="c">جاهز خلال ~' + N(it.prep || 0) + ' د · الدفع نقداً عند الاستلام</div><div class="c">ثمن الطلب يرجع لك مع الكابتن</div>' + "</body></html>";
  let fr = document.getElementById("ittPrintFrame");
  if (fr) fr.remove();
  fr = document.createElement("iframe");
@@ -6971,6 +6986,42 @@ window.ittAccept = async function(id, btn) {
   lastActiveHtml = "";
   renderActiveOrdersUI();
  }
+};
+
+window.ittCxOpen = function(id) {
+ const w = document.getElementById("ittCx-" + id);
+ if (w) w.hidden = !w.hidden;
+};
+
+window.ittCancelDo = async function(id, why, item) {
+ const card = document.getElementById("order-" + id);
+ if (card) card.querySelectorAll("button").forEach(b => {
+  b.disabled = true;
+ });
+ try {
+  await ittCall("ittihadRes", {
+   op: "res_cancel",
+   id: id,
+   why: why,
+   item: item || ""
+  });
+  actionBlacklist.push(String(id));
+  setTimeout(() => {
+   actionBlacklist = actionBlacklist.filter(x => x !== String(id));
+  }, BLACKLIST_TTL_MS);
+  showToastMsg("ألغينا الطلب وأبلغنا الزبون بالسبب.", 5e3);
+  lastActiveHtml = "";
+  renderActiveOrdersUI();
+ } catch (e) {
+  showToastMsg(ittErr(e), 6e3);
+  lastActiveHtml = "";
+  renderActiveOrdersUI();
+ }
+};
+
+window.ittCancel = async function(id, why, item) {
+ if (!confirm("نلغي هذا الطلب ونبلّغ الزبون بالسبب؟")) return;
+ return window.ittCancelDo(id, why, item);
 };
 
 window.ittDeclineOpen = function(id) {
@@ -10095,6 +10146,7 @@ function rebuildOrderLists() {
     holdUntil: fbOrder.prep_hold_until || "",
     src: fbOrder.src || "",
     itt: fbOrder.src === "ittihad" ? fbOrder.itt || null : null,
+    custPh: fbOrder.src === "ittihad" ? String(fbOrder.cust_phone || "").replace(/[^0-9]/g, "").slice(0, 13) : "",
     vehicle: fbOrder.vehicle || "bike",
     carNone: fbOrder.car_none || null,
     carBikeOk: fbOrder.car_bike_ok === true,
@@ -10375,6 +10427,18 @@ window.cancelOrderGrace = async function(orderId) {
    return;
   }
   if (c !== "cancel") return;
+ }
+ if (_o && _o.src === "ittihad") {
+  const r = await cancelReasonAsk(_o, "");
+  if (!r) return;
+  const M = {
+   customer: "cust",
+   cant: "other",
+   late: "other",
+   dup: "other",
+   other: "other"
+  };
+  return window.ittCancelDo(String(orderId), M[r.k] || "other", "");
  }
  if (resUi().cancel_reason && _o) {
   const _eta = _noDrv && _o.eta && _o.eta !== "defer" && resEtaOn();
