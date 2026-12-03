@@ -4024,7 +4024,7 @@ window.sufyanOpen = window.sufyanOpen || function(what, id) {
   y.direction = "ltr";
   textC(y, spec.link || "", W / 2, Y, 500, 36, "rgba(255,255,255,.88)", 26, 980);
   y.direction = "rtl";
-  textC(y, "يوصلها كباتن سفيان ونحلة وصقر · والدفع نقداً عند الباب", W / 2, Math.min(H - 70, Y + 80), 500, 32, "rgba(255,255,255,.8)", 24, 980);
+  textC(y, (spec.dv ? "يوصلها كباتن " + spec.dv + " · " : "") + "والدفع نقداً عند الباب", W / 2, Math.min(H - 70, Y + 80), 500, 32, "rgba(255,255,255,.8)", 24, 980);
   if (opt.noBlob) return {
    canvases: {
     bg: cb,
@@ -6772,6 +6772,8 @@ const ITV_SRC = [ [ "ig", "إنستغرام" ], [ "tt", "تيك توك" ], [ "fb
 
 const ITV_PER_DAY = 3;
 
+const ITV_DV = "سفيان ونحلة وصقر";
+
 function itvPhone0() {
  const p = String(advMyPhone() || "").replace(/\D/g, "").replace(/^964/, "").replace(/^0/, "");
  return /^7\d{9}$/.test(p) ? "0" + p : "";
@@ -6865,7 +6867,8 @@ function itvSpec() {
   },
   ittLogo: window.ITT_LOGO_DATA,
   link: itmBase().replace(/^https?:\/\//, "") + "/" + (st.slug || ""),
-  qr: itvLink("qr")
+  qr: itvLink("qr"),
+  dv: ITV_DV
  };
 }
 
@@ -7128,6 +7131,71 @@ async function itvUpload(path, file, ext) {
  });
 }
 
+async function itvUploadUrl(uri, file) {
+ if (ITT_MOCK) {
+  for (let p = 0; p <= 100; p += 25) {
+   itvSet(p);
+   await new Promise(r => setTimeout(r, 150));
+  }
+  return;
+ }
+ const total = file.size, CH = 8 * 1024 * 1024, nextOf = r => {
+  const g = r.headers.get("Range");
+  const m = g && /bytes=0-(\d+)/.exec(g);
+  return m ? Number(m[1]) + 1 : null;
+ };
+ let off = 0, fails = 0;
+ while (off < total) {
+  const end = Math.min(off + CH, total);
+  try {
+   const r = await fetch(uri, {
+    method: "PUT",
+    headers: {
+     "Content-Range": "bytes " + off + "-" + (end - 1) + "/" + total
+    },
+    body: file.slice(off, end),
+    redirect: "manual"
+   });
+   if (r.status === 200 || r.status === 201) {
+    off = total;
+    break;
+   }
+   if (r.status === 308) {
+    const n = nextOf(r);
+    off = n == null ? end : n;
+    fails = 0;
+    itvSet(Math.round(off / total * 100));
+    continue;
+   }
+   if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) throw Object.assign(new Error("up " + r.status), {
+    code: "storage/unknown",
+    fatal: true
+   });
+   throw new Error("up " + r.status);
+  } catch (e) {
+   if (e && e.fatal || ++fails > 6) throw Object.assign(new Error("upload"), {
+    code: "storage/retry-limit-exceeded"
+   });
+   await new Promise(r => setTimeout(r, 1500 * fails));
+   try {
+    const s = await fetch(uri, {
+     method: "PUT",
+     headers: {
+      "Content-Range": "bytes */" + total
+     },
+     redirect: "manual"
+    });
+    if (s.status === 200 || s.status === 201) {
+     off = total;
+     break;
+    }
+    if (s.status === 308) off = nextOf(s) || 0;
+   } catch (_) {}
+  }
+ }
+ itvSet(100);
+}
+
 function itvErr(e) {
  const c = e && e.details && e.details.code;
  const M = {
@@ -7174,7 +7242,7 @@ async function itvGo() {
   });
   V.id = b.id;
   itvSet(0, "دنرفع الفيديو…");
-  await itvUpload(b.path, V.file, ext);
+  if (b.upload) await itvUploadUrl(b.upload, V.file); else await itvUpload(b.path, V.file, ext);
   itvSet(100, "دنرسله للتجهيز…");
   await ittCall("ittihadVideo", {
    op: "go",
