@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.43-SlotsWide";
+const CURRENT_APP_VERSION = "32.44-Night6";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -5916,9 +5916,11 @@ const SLOT_DEFS = {
   n: "🌙 الليل",
   h: 18,
   open: 4,
-  len: 9
+  len: 12
  }
 };
+
+const SLOT_DAY_H = 6;
 
 let SLOTS_ON = function() {
  try {
@@ -5929,12 +5931,12 @@ let SLOTS_ON = function() {
 }();
 
 function slotDayLocal() {
- return new Date(srvNow() + 3 * 36e5 - 4 * 36e5).toISOString().slice(0, 10);
+ return new Date(srvNow() + 3 * 36e5 - SLOT_DAY_H * 36e5).toISOString().slice(0, 10);
 }
 
 function slotBizMinLocal() {
  const b = new Date(srvNow() + 3 * 36e5);
- return (b.getUTCHours() * 60 + b.getUTCMinutes() - 240 + 1440) % 1440;
+ return (b.getUTCHours() * 60 + b.getUTCMinutes() - SLOT_DAY_H * 60 + 1440) % 1440;
 }
 
 function mySlot() {
@@ -5967,7 +5969,7 @@ function myWin() {
 }
 
 function slotEndedLocal(sl) {
- return !!sl && slotBizMinLocal() >= sl.h * 60 - 240 + sl.len * 60;
+ return !!sl && slotBizMinLocal() >= (sl.h - SLOT_DAY_H) * 60 + sl.len * 60;
 }
 
 function slotTimes(d) {
@@ -6046,7 +6048,7 @@ function slotRender(r) {
   return '<button class="slot-row' + (x.st === "mine" ? " mine" : "") + '"' + dis + " onclick=\"slotBook('" + x.id + "')\">" + '<div><div class="slot-n">' + esc(d.n) + '</div><div class="slot-t">' + esc(slotTimes(d)) + "</div></div>" + '<span class="slot-b' + (x.st === "mine" ? " mine" : x.st === "open" ? " ok" : "") + '">' + esc(left(x)) + "</span></button>";
  }).join("");
  const cx = document.getElementById("slotCancelBtn"), mine = r.mine && (r.slots || []).find(x => x.st === "mine");
- if (cx) cx.style.display = mine && slotBizMinLocal() < r.mine.h * 60 - 240 ? "block" : "none";
+ if (cx) cx.style.display = mine && slotBizMinLocal() < (r.mine.h - SLOT_DAY_H) * 60 ? "block" : "none";
 }
 
 window.openSlots = async function(why) {
@@ -6054,6 +6056,7 @@ window.openSlots = async function(why) {
  window._slotWhy = why || "set";
  const sub = document.getElementById("slotSub");
  if (sub) sub.textContent = why === "ended" ? "انتهى شفتك اليوم. إذا تريد تكمل، احجز شفتاً ثانياً بقي فيه مقعد." : why === "none" ? "قبل أن تنزل: احجز شفتك اليوم. لكلّ شفت مقاعد محدودة، وإذا امتلأ اختر غيره." : "لكلّ شفت مقاعد محدودة كلّ يوم. اختر واحداً، وإذا امتلأ اختر غيره.";
+ if (sub && slotBizMinLocal() >= 1320) sub.textContent = "شفت الليل مستمرّ حتى 6:00 صباحاً. حجز شفتات النهار يفتح الساعة 6:00 صباحاً.";
  slotErr("");
  document.getElementById("slotGoFree").style.display = "none";
  document.getElementById("slotList").innerHTML = '<div class="set-h" style="text-align:center;padding:18px 0">جارٍ التحميل…</div>';
