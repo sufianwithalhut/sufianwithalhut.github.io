@@ -1516,6 +1516,7 @@ mark.as-hl{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px;}
     <button class="nb" id="nb-clearing" onclick="goTab('clearing',this)"><div class="ni">🧾</div> طلبات التصفير<span id="nbClrDot" style="display:none;width:7px;height:7px;border-radius:50%;background:var(--rose);margin-right:auto;flex-shrink:0"></span></button>
     <button class="nb" id="nb-posbridge" onclick="goTab('posbridge',this)"><div class="ni">🖨</div> جسر الطابعة<span id="nbPbDot" style="display:none;width:7px;height:7px;border-radius:50%;background:var(--rose);margin-right:auto;flex-shrink:0"></span></button>
     <button class="nb" id="nb-insurance" onclick="goTab('insurance',this)"><div class="ni">🛡</div> التأمينات<span id="nbInsDot" style="display:none;width:7px;height:7px;border-radius:50%;background:var(--rose);margin-right:auto;flex-shrink:0"></span></button>
+    <button class="nb" id="nb-mgr" onclick="goTab('mgr',this)"><div class="ni">🤖</div> مساعد المدير</button>
     <button class="nb" id="nb-rating" onclick="goTab('rating',this)"><div class="ni">🏅</div> تقييم الكباتن</button>
     <button class="nb" id="nb-ittihad" onclick="goTab('ittihad',this)"><div class="ni">🏪</div> اتحاد المتاجر<span id="nbIttDot" style="display:none;width:7px;height:7px;border-radius:50%;background:var(--rose);margin-right:auto;flex-shrink:0"></span></button>
     <button class="nb" id="nb-opsblock" onclick="goTab('opsblock',this)"><div class="ni">⛔</div> الإيقاف<span id="nbObDot" style="display:none;width:7px;height:7px;border-radius:50%;background:var(--rose);margin-right:auto;flex-shrink:0"></span></button>
@@ -1770,6 +1771,16 @@ mark.as-hl{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px;}
       <div class="srch-w"><span class="si">🔍</span><input type="text" id="rateSch" class="srch" placeholder="بحث بالاسم أو الهاتف..." oninput="rateRender()"></div>
       <div class="fbar" id="rateFbar"></div>
       <div id="rateList" style="margin-top:8px"></div>
+    </div>
+
+    
+    <div id="pg-mgr" class="pg tab-p">
+      <div class="pg-ttl">🤖 مساعد المدير</div>
+      <div id="mgrBody" style="display:flex;flex-direction:column;gap:9px;min-height:220px;max-height:calc(100vh - 240px);overflow-y:auto;padding:4px 2px 12px"></div>
+      <div style="display:flex;gap:8px;position:sticky;bottom:0;background:var(--base);padding:8px 0">
+        <input type="text" id="mgrInput" placeholder="اسأل مساعدك…" autocomplete="off" style="flex:1;border:1px solid var(--line2);border-radius:14px;padding:11px 14px;font-size:.9rem;font-family:inherit;background:var(--base2);color:var(--ink)" onkeydown="if(event.key==='Enter'){event.preventDefault();mgrAsk();}">
+        <button class="abt" onclick="mgrAsk()" style="padding:11px 18px">إرسال</button>
+      </div>
     </div>
 
     
@@ -2067,6 +2078,7 @@ const API = "https://script.google.com/macros/s/AKfycbzKDBjgPxmt_iDCphkjB6EY-cna
 const TOK = "HUT_APP_160C5EFB7BC52B3362ED46D98038AA53";
 
 const TITLES = {
+ mgr: "مساعد المدير",
  rating: "تقييم الكباتن",
  live: "الرصد الميداني",
  orders: "سجل اليوم",
@@ -8037,6 +8049,7 @@ window.goTab = function(name) {
     if (name === "drivers" && gD) filtEnt("DRV");
     if (name === "insurance") insStart();
     if (name === "rating") rateStart();
+    if (name === "mgr") mgrInit();
     if (name === "posbridge") pbStart();
     if (name === "advisor") advStart();
     if (name === "opsblock") obStart();
@@ -11004,6 +11017,84 @@ function renderStaffLog() {
  c.innerHTML = html;
 }
 
+function _perfAgo(t) {
+ const m = sinceMin(t);
+ if (m >= 999999) return "—";
+ return m < 1 ? "الآن" : m < 60 ? `قبل ${m} دق` : m < 1440 ? `قبل ${Math.floor(m / 60)} س` : `قبل ${Math.floor(m / 1440)} يوم`;
+}
+
+function perfFillLoc(n) {
+ const box = document.getElementById("perfLoc");
+ if (!box) return;
+ box.dataset.ph = n;
+ db.ref("drivers_locations/" + n).once("value").then(s => {
+  if (box.dataset.ph !== n) return;
+  const v = s.val() || null;
+  if (!v) {
+   box.innerHTML = `<div style="text-align:center;color:var(--ink4);font-size:.74rem;padding:8px">📍 لا سجلّ موقعٍ لهذا الموظّف (لم يفتح تطبيق الكابتن)</div>`;
+   return;
+  }
+  const hasGps = typeof v.lat === "number" && typeof v.lng === "number";
+  const t = v.last_update || v.status_at || v.web_at || null;
+  const mapBtn = hasGps ? `<a href="https://www.openstreetmap.org/?mlat=${v.lat}&mlon=${v.lng}#map=17/${v.lat}/${v.lng}" target="_blank" rel="noopener" style="text-decoration:none;font-weight:800;color:var(--sky)">🗺️ افتح على الخريطة</a>` : "";
+  box.innerHTML = `\n      <div style="font-weight:800;color:var(--ink);font-size:.82rem;margin:4px 0 6px">📍 آخر موقعٍ وجهاز</div>\n      <div style="background:var(--base2);border:1px solid var(--line2);border-radius:12px;padding:10px 12px">\n        <div class="dm-row" style="margin-bottom:6px">\n          <div class="dm-it">🛰️ ${hasGps ? `آخر موقع: ${_perfAgo(t)}` : "بلا إحداثيّات"}</div>\n          <div class="dm-it" style="font-size:.6rem">${t ? esc(fmtDateTime(t)) : "—"}</div>\n        </div>\n        ${hasGps ? `<div class="dm-it" style="width:100%;direction:ltr;font-size:.64rem;margin-bottom:6px">${(+v.lat).toFixed(5)}, ${(+v.lng).toFixed(5)}</div>` : ""}\n        <div class="dm-row" style="margin-bottom:6px">\n          <div class="dm-it">${v.shift_start ? "🕐 شفت: " + fmtTime(v.shift_start) : "🕐 لا شفت"}</div>\n          <div class="dm-it">${v.ver ? "📱 إصدار " + esc(String(v.ver)) : v.src ? "📱 " + esc(String(v.src)) : "📱 —"}</div>\n        </div>\n        ${mapBtn ? `<div style="text-align:center;margin-top:2px">${mapBtn}</div>` : ""}\n      </div>`;
+ }).catch(() => {
+  if (box.dataset.ph === n) box.innerHTML = `<div style="text-align:center;color:var(--rose);font-size:.74rem;padding:8px">تعذّر جلب الموقع</div>`;
+ });
+}
+
+let _mgrBusy = false;
+
+function mgrInit() {
+ const b = document.getElementById("mgrBody");
+ if (b && !b.dataset.init) {
+  b.dataset.init = "1";
+  b.insertAdjacentHTML("beforeend", `<div style="align-self:flex-end;max-width:88%;background:var(--base2);color:var(--ink);border:1px solid var(--line2);border-radius:14px;padding:10px 13px;font-size:.86rem;font-weight:700;line-height:1.85">هلا بيك 👋 آني مساعدك. اسألني عن شغل اليوم: كم كابتن متّصل، الطلبات النشطة، أنشط ليدر، نداءات الذكاء… واكتب سؤالك تحت.</div>`);
+ }
+ const i = document.getElementById("mgrInput");
+ if (i) setTimeout(() => i.focus(), 50);
+}
+
+window.mgrAsk = async function() {
+ const i = document.getElementById("mgrInput"), b = document.getElementById("mgrBody");
+ if (!i || !b) return;
+ const q = (i.value || "").trim();
+ if (q.length < 2) {
+  i.focus();
+  return;
+ }
+ if (_mgrBusy) return;
+ _mgrBusy = true;
+ i.value = "";
+ b.insertAdjacentHTML("beforeend", `<div style="align-self:flex-start;max-width:88%;background:var(--sky);color:#fff;border-radius:14px;padding:10px 13px;font-size:.86rem;font-weight:800;line-height:1.7">${esc(q)}</div>`);
+ const wid = "mgrw" + Date.now();
+ b.insertAdjacentHTML("beforeend", `<div id="${wid}" style="align-self:flex-end;max-width:88%;background:var(--base2);color:var(--ink4);border:1px solid var(--line2);border-radius:14px;padding:10px 13px;font-size:.86rem;font-weight:700">… يفكّر</div>`);
+ b.scrollTop = b.scrollHeight;
+ try {
+  const r = await fnCall("managerAsk", {
+   q: q
+  });
+  const d = r && r.data || {};
+  const w = document.getElementById(wid);
+  if (w) {
+   w.style.color = "var(--ink)";
+   w.innerHTML = d.success ? esc(d.answer).replace(/\n/g, "<br>") : "ما كدرت أجاوب الحين، جرّب مرّة ثانية.";
+  }
+ } catch (e) {
+  const w = document.getElementById(wid);
+  const msg = e && (e.message || e.code) || "خطأ";
+  if (w) {
+   w.style.color = "var(--rose)";
+   w.innerHTML = "تعذّر الاتصال بالمساعد — " + esc(String(msg)).slice(0, 140);
+  }
+ } finally {
+  _mgrBusy = false;
+  b.scrollTop = b.scrollHeight;
+  const i2 = document.getElementById("mgrInput");
+  if (i2) i2.focus();
+ }
+};
+
 window.opStaffPerf = function(phone) {
  const n = nP(phone);
  const emp = staffRoster.find(e => nP(e.phone) === n);
@@ -11023,8 +11114,9 @@ window.opStaffPerf = function(phone) {
   WITHDRAW: "↩"
  };
  let recentHtml = recent.length ? recent.map(e => `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line2)"><span>${icoMap[e.action] || "⚡"}</span><span style="flex:1;font-size:.74rem;font-weight:700;color:var(--ink3)">${esc(e.details || e.action)}</span><span style="font-size:.64rem;color:var(--ink4)">${fmtTime(e.timestamp)}</span></div>`).join("") : `<div style="text-align:center;color:var(--ink4);font-size:.78rem;padding:14px">لا أفعال بعد</div>`;
- document.getElementById("perfBody").innerHTML = `\n    <div style="text-align:center;margin-bottom:14px">\n      <span class="dr-rt ${rt.cls}" style="font-size:.82rem">${rt.ic} ${rt.lbl}</span>\n      <div style="margin-top:8px">${onlineBadge}</div>\n    </div>\n    <div class="dm-row" style="margin-bottom:8px">\n      <div class="dm-it">🕐 الدخول: ${fmtTime(sess.login_time)}</div>\n      <div class="dm-it">⚡ آخر نشاط: ${fmtTime(sess.last_activity)}</div>\n    </div>\n    <div class="arch-kpi" style="grid-template-columns:repeat(2,1fr);margin-bottom:14px">\n      <div class="ak akb"><div class="ak-n" style="font-size:1.3rem">${st.counts.ASSIGN}</div><div class="ak-l">تعيين قسري</div></div>\n      <div class="ak akg"><div class="ak-n" style="font-size:1.3rem">${st.counts.COMPLETE}</div><div class="ak-l">إكمال طلب</div></div>\n      <div class="ak aka"><div class="ak-n" style="font-size:1.3rem">${st.counts.WITHDRAW}</div><div class="ak-l">سحب طلب</div></div>\n      <div class="ak akr"><div class="ak-n" style="font-size:1.3rem">${st.counts.DELETE}</div><div class="ak-l">حذف طلب</div></div>\n    </div>\n    <div style="font-weight:800;color:var(--ink);font-size:.82rem;margin-bottom:6px">📜 آخر 10 أفعال</div>\n    <div style="background:var(--base2);border-radius:12px;padding:6px 12px;border:1px solid var(--line2)">${recentHtml}</div>`;
+ document.getElementById("perfBody").innerHTML = `\n    <div style="text-align:center;margin-bottom:14px">\n      <span class="dr-rt ${rt.cls}" style="font-size:.82rem">${rt.ic} ${rt.lbl}</span>\n      <div style="margin-top:8px">${onlineBadge}</div>\n    </div>\n    <div class="dm-row" style="margin-bottom:8px">\n      <div class="dm-it">🕐 الدخول: ${fmtTime(sess.login_time)}</div>\n      <div class="dm-it">⚡ آخر نشاط: ${fmtTime(sess.last_activity)}</div>\n    </div>\n    ${sess.online !== true && sess.logout_time ? `<div class="dm-it" style="width:100%;margin-bottom:8px">🔴 آخر خروج: ${esc(fmtDateTime(sess.logout_time))}</div>` : ""}\n    <div id="perfLoc" style="margin-bottom:12px"><div style="text-align:center;color:var(--ink4);font-size:.72rem;padding:8px">📍 جارٍ تحميل الموقع…</div></div>\n    <div class="arch-kpi" style="grid-template-columns:repeat(2,1fr);margin-bottom:14px">\n      <div class="ak akb"><div class="ak-n" style="font-size:1.3rem">${st.counts.ASSIGN}</div><div class="ak-l">تعيين قسري</div></div>\n      <div class="ak akg"><div class="ak-n" style="font-size:1.3rem">${st.counts.COMPLETE}</div><div class="ak-l">إكمال طلب</div></div>\n      <div class="ak aka"><div class="ak-n" style="font-size:1.3rem">${st.counts.WITHDRAW}</div><div class="ak-l">سحب طلب</div></div>\n      <div class="ak akr"><div class="ak-n" style="font-size:1.3rem">${st.counts.DELETE}</div><div class="ak-l">حذف طلب</div></div>\n    </div>\n    <div style="font-weight:800;color:var(--ink);font-size:.82rem;margin-bottom:6px">📜 آخر 10 أفعال</div>\n    <div style="background:var(--base2);border-radius:12px;padding:6px 12px;border:1px solid var(--line2)">${recentHtml}</div>`;
  opMod("staffPerfMod");
+ perfFillLoc(n);
 };
 
 window.opStaffAdd = function() {
@@ -11408,7 +11500,7 @@ function admUiBusy() {
  return !!document.querySelector(".xs-bg.open,.mbg.open");
 }
 
-const MORE_TABS = [ [ "live", "🗺", "الميدان" ], [ "orders", "📊", "التقارير" ], [ "restaurants", "🍽", "المطاعم" ], [ "drivers", "🛵", "الأسطول" ], [ "advisor", "🐳", "مستشارك", "bnAdvDot" ], [ "staff", "🧑‍💼", "الموظفين", "bnStaffDot" ], [ "aiops", "⚡", "القيادة" ], [ "audit", "📋", "السجلّ" ], [ "clearing", "🧾", "التصفير", "bnClrDot", "nbClrDot" ], [ "posbridge", "🖨", "الطابعة", "", "nbPbDot" ], [ "insurance", "🛡", "التأمين", "", "nbInsDot" ], [ "rating", "🏅", "التقييم" ], [ "ittihad", "🏪", "الاتحاد", "", "nbIttDot" ], [ "opsblock", "⛔", "الإيقاف", "bnObDot", "nbObDot" ] ];
+const MORE_TABS = [ [ "live", "🗺", "الميدان" ], [ "orders", "📊", "التقارير" ], [ "restaurants", "🍽", "المطاعم" ], [ "drivers", "🛵", "الأسطول" ], [ "advisor", "🐳", "مستشارك", "bnAdvDot" ], [ "staff", "🧑‍💼", "الموظفين", "bnStaffDot" ], [ "aiops", "⚡", "القيادة" ], [ "audit", "📋", "السجلّ" ], [ "clearing", "🧾", "التصفير", "bnClrDot", "nbClrDot" ], [ "posbridge", "🖨", "الطابعة", "", "nbPbDot" ], [ "insurance", "🛡", "التأمين", "", "nbInsDot" ], [ "rating", "🏅", "التقييم" ], [ "mgr", "🤖", "المساعد" ], [ "ittihad", "🏪", "الاتحاد", "", "nbIttDot" ], [ "opsblock", "⛔", "الإيقاف", "bnObDot", "nbObDot" ] ];
 
 const MAIN_TABS = {
  live: 1,
