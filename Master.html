@@ -730,6 +730,21 @@ body{background:var(--base2);}
 .brief-tx b{color:var(--ink);font-weight:900;}
 .brief-go{border:none;background:var(--sky-l);color:var(--gaccent,var(--sky));border-radius:999px;padding:6px 13px;font-weight:800;font-size:.75rem;cursor:pointer;white-space:nowrap;font-family:'Cairo',sans-serif;flex-shrink:0;}
 .brief-go:active{background:var(--sky-m,var(--sky-l));}
+
+.appc{display:flex;align-items:center;gap:11px;margin:10px;padding:12px 13px;border-radius:18px;background:var(--gpill,#d3e3fd);border:1px solid var(--gline,#c3d6f7);}
+.appc.upd{background:#fff6e6;border-color:#f3d48a;}
+.appc-ic{width:40px;height:40px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.appc-ic .material-symbols-rounded{font-size:23px;color:var(--gaccent,#0b57d0);}
+.appc.upd .appc-ic .material-symbols-rounded{color:#b4690e;}
+.appc-tx{flex:1;min-width:0;}
+.appc-t{font-size:.92rem;font-weight:900;color:var(--gpill-ink,#041e49);}
+.appc.upd .appc-t{color:#7a4a08;}
+.appc-s{font-size:.76rem;font-weight:700;color:var(--ink2);margin-top:1px;line-height:1.5;}
+.appc-go{border:none;background:var(--gaccent,#0b57d0);color:#fff;border-radius:999px;padding:8px 16px;font-weight:900;font-size:.82rem;cursor:pointer;white-space:nowrap;font-family:'Cairo',sans-serif;flex-shrink:0;}
+.appc.upd .appc-go{background:#b4690e;}
+.appc-go:active{opacity:.85;}
+.appc-x{border:none;background:transparent;color:var(--mut,#8a93a5);cursor:pointer;padding:2px;display:flex;flex-shrink:0;}
+.appc-x .material-symbols-rounded{font-size:19px;}
 @keyframes mfade{from{opacity:0}to{opacity:1}}
 .mcard{background:var(--base);border-radius:24px;
   width:100%;max-width:470px;padding:26px 20px;
@@ -1709,6 +1724,13 @@ mark.as-hl{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px;}
           <button class="brief-ic" onclick="briefHide()" title="إخفاء"><span class="material-symbols-rounded">close</span></button>
         </div>
         <div class="brief-body" id="briefBody"></div>
+      </div>
+      
+      <div id="appCard" class="appc" style="display:none">
+        <div class="appc-ic"><span class="material-symbols-rounded" id="appcIc">install_mobile</span></div>
+        <div class="appc-tx"><div class="appc-t" id="appcT">ثبّت تطبيق المدير</div><div class="appc-s" id="appcS">افتح اللوحة من شاشتك مثل أيّ تطبيق</div></div>
+        <button class="appc-go" id="appcGo" onclick="downloadManagerApp()">ثبّت</button>
+        <button class="appc-x" onclick="appCardHide()" title="إخفاء"><span class="material-symbols-rounded">close</span></button>
       </div>
       <div class="kpi-row desk-only">
         <div class="kc kb"><div class="kc-ic" style="background:var(--sky-l)"><span class="material-symbols-rounded">inventory_2</span></div><div><div class="kc-v v-ord">0</div><div class="kc-l">طلبات نشطة</div></div></div>
@@ -4359,6 +4381,74 @@ function briefUpdate() {
 }
 
 window.briefUpdate = briefUpdate;
+
+const APP_MANIFEST_URL = "app/manager-app.json";
+
+let _appInfo = null;
+
+function appCardHide() {
+ const c = document.getElementById("appCard");
+ if (c) c.style.display = "none";
+ try {
+  sessionStorage.setItem("appCardDismissed", "1");
+ } catch (_) {}
+}
+
+window.appCardHide = appCardHide;
+
+window.downloadManagerApp = function() {
+ if (!_appInfo) return;
+ try {
+  localStorage.setItem("mgrAppVerInstalled", String(_appInfo.versionCode || 0));
+ } catch (_) {}
+ const a = document.createElement("a");
+ a.href = (_appInfo.url || "app/manager.apk") + "?v=" + (_appInfo.versionCode || Date.now());
+ a.setAttribute("download", "");
+ a.rel = "noopener";
+ document.body.appendChild(a);
+ a.click();
+ a.remove();
+ setTimeout(appCardHide, 500);
+};
+
+async function appCardInit() {
+ try {
+  if (sessionStorage.getItem("appCardDismissed")) return;
+  const isAndroid = /android/i.test(navigator.userAgent);
+  const standalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || (document.referrer || "").startsWith("android-app://");
+  if (!isAndroid && !standalone) return;
+  const r = await fetch(APP_MANIFEST_URL + "?v=" + Date.now());
+  if (!r.ok) return;
+  _appInfo = await r.json();
+  const vc = +_appInfo.versionCode || 0;
+  const installed = +(localStorage.getItem("mgrAppVerInstalled") || 0);
+  const card = document.getElementById("appCard");
+  if (!card) return;
+  if (standalone) {
+   if (vc > installed) {
+    card.classList.add("upd");
+    document.getElementById("appcIc").textContent = "system_update";
+    document.getElementById("appcT").textContent = "تحديثٌ جديد لتطبيق المدير";
+    document.getElementById("appcS").textContent = (_appInfo.notes ? "الجديد: " + _appInfo.notes + " · " : "") + "إصدار " + (_appInfo.versionName || vc);
+    document.getElementById("appcGo").textContent = "حدّث";
+    card.style.display = "flex";
+   }
+  } else if (isAndroid) {
+   card.classList.remove("upd");
+   document.getElementById("appcIc").textContent = "install_mobile";
+   document.getElementById("appcT").textContent = "ثبّت تطبيق المدير";
+   document.getElementById("appcS").textContent = "افتح اللوحة من شاشتك مثل تطبيق — ويتحدّث تلقائياً";
+   document.getElementById("appcGo").textContent = "ثبّت";
+   card.style.display = "flex";
+  }
+ } catch (_) {}
+}
+
+window.appCardInit = appCardInit;
+
+document.addEventListener("DOMContentLoaded", () => {
+ setTimeout(appCardInit, 1400);
+});
 
 function unLoad() {
  if (_unBusy || _unMap && Date.now() - _unAt < 6e5) return;
