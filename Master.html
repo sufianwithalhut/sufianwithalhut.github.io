@@ -1745,6 +1745,7 @@ mark.as-hl{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px;}
     <button class="nb" id="nb-insurance" onclick="goTab('insurance',this)"><div class="ni"><span class="material-symbols-rounded">shield</span></div> التأمينات<span id="nbInsDot" style="display:none;width:7px;height:7px;border-radius:50%;background:var(--rose);margin-right:auto;flex-shrink:0"></span></button>
     <button class="nb" id="nb-mgr" onclick="goTab('mgr',this)"><div class="ni"><span class="material-symbols-rounded">waving_hand</span></div> بلال</button>
     <button class="nb" id="nb-rating" onclick="goTab('rating',this)"><div class="ni"><span class="material-symbols-rounded">workspace_premium</span></div> تقييم الكباتن</button>
+    <button class="nb" id="nb-ledger" onclick="goTab('ledger',this)"><div class="ni"><span class="material-symbols-rounded">payments</span></div> الرواتب</button>
     <button class="nb" id="nb-ittihad" onclick="goTab('ittihad',this)"><div class="ni"><span class="material-symbols-rounded">storefront</span></div> اتحاد المتاجر<span id="nbIttDot" style="display:none;width:7px;height:7px;border-radius:50%;background:var(--rose);margin-right:auto;flex-shrink:0"></span></button>
     <button class="nb" id="nb-opsblock" onclick="goTab('opsblock',this)"><div class="ni"><span class="material-symbols-rounded">block</span></div> الإيقاف<span id="nbObDot" style="display:none;width:7px;height:7px;border-radius:50%;background:var(--rose);margin-right:auto;flex-shrink:0"></span></button>
     <div class="sidebar-foot">
@@ -2019,6 +2020,14 @@ mark.as-hl{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px;}
     </div>
 
     
+    <div id="pg-ledger" class="pg tab-p">
+      <div class="pg-ttl">الرواتب</div>
+      <div class="arch-alert" style="display:block;line-height:1.8;margin-bottom:12px" id="glHead">💵 جاري التحميل…</div>
+      <div class="fbar" id="glTabs" style="margin-bottom:10px"></div>
+      <div id="glBody"></div>
+    </div>
+
+    
     
     <div id="pg-mgr" class="pg tab-p">
       <div class="gem-frame">
@@ -2216,6 +2225,7 @@ mark.as-hl{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px;}
     <div class="bni more-only" id="bn-insurance" onclick="goTab('insurance',this)"><div class="bni-ic"><span class="material-symbols-rounded">shield</span></div><span class="bni-lb">التأمين</span></div>
     <div class="bni more-only" id="bn-rating" onclick="goTab('rating',this)"><div class="bni-ic"><span class="material-symbols-rounded">workspace_premium</span></div><span class="bni-lb">التقييم</span></div>
     <div class="bni more-only" id="bn-opsblock" onclick="goTab('opsblock',this)"><div class="bni-ic"><span class="material-symbols-rounded">block</span></div><span class="bni-lb">الإيقاف</span><div class="bni-dot" id="bnObDot"></div></div>
+    <div class="bni more-only" id="bn-ledger" onclick="goTab('ledger',this)"><div class="bni-ic"><span class="material-symbols-rounded">payments</span></div><span class="bni-lb">الرواتب</span></div>
     <div class="bni more-only" id="bn-posbridge" onclick="goTab('posbridge',this)"><div class="bni-ic"><span class="material-symbols-rounded">print</span></div><span class="bni-lb">الطابعة</span></div>
     <div class="bni" id="bn-more" onclick="moreOpen()"><div class="bni-ic"><span class="material-symbols-rounded">menu</span></div><span class="bni-lb">المزيد</span><div class="bni-dot" id="bnMoreDot"></div></div>
   </nav>
@@ -7182,6 +7192,286 @@ function insName(p) {
  return insLocs[p] && insLocs[p].name || "";
 }
 
+const GL_URL = "https://europe-west1-sufyan-delivery.cloudfunctions.net/salOffice";
+
+const glCapN = n => {
+ n = +n || 0;
+ const r = n % 100;
+ return n === 1 ? "كابتن واحد" : n === 2 ? "كابتنان" : n + (r >= 3 && r <= 10 ? " كباتن" : r >= 11 ? " كابتناً" : " كابتن");
+};
+
+const glPer = k => {
+ const m = /^(\d{4})-(\d{2})-([ab])$/.exec(String(k || ""));
+ return m ? "النصف " + (m[3] === "a" ? "الأوّل" : "الثاني") + " من شهر " + +m[2] + "-" + m[1] : String(k || "");
+};
+
+const GL_ST = {
+ prep: "⏳ ينتظر اعتماد المالك",
+ run: "⚙️ يُنفَّذ",
+ ok: "✅ اعتُمد",
+ no: "✖️ مرفوض أو مسحوب"
+};
+
+let GL = {
+ R: "sal_dry",
+ live: false,
+ tab: "pay",
+ A: {},
+ busy: false
+};
+
+const glN = v => Math.round(+v || 0).toLocaleString("en");
+
+const glIk = () => (Math.random().toString(36).slice(2, 12) + Date.now().toString(36)).replace(/[^a-z0-9]/g, "").slice(0, 30);
+
+const glDay = () => new Date(Date.now() - 36e5).toISOString().slice(0, 10);
+
+async function glPost(body) {
+ const u = auth.currentUser;
+ if (!u) throw new Error("انتهت الجلسة — ادخل من جديد");
+ const r = await fetch(GL_URL, {
+  method: "POST",
+  headers: {
+   "Content-Type": "application/json",
+   "Authorization": "Bearer " + await u.getIdToken()
+  },
+  body: JSON.stringify(body)
+ });
+ const j = await r.json().catch(() => null);
+ if (!j) throw new Error("لا ردّ من الخادم");
+ return j;
+}
+
+window.glStart = async function() {
+ if (GL.busy) return;
+ GL.busy = true;
+ try {
+  const c = (await db.ref("sal_cfg").once("value")).val() || {}, on = +c.on || 0, start = c.start || "2027-01-01";
+  GL.R = on === 2 && glDay() >= start ? "sal" : "sal_dry";
+  GL.live = GL.R === "sal";
+  GL.A = (await db.ref(GL.R + "/acct").once("value")).val() || {};
+  document.getElementById("glHead").innerHTML = "💵 " + (GL.live ? "الرواتب" : "الرواتب — تجربةٌ بلا مال حتى " + esc(start)) + '<br><span style="font-weight:400">يُصرف من 1 إلى 5 (عن 16–آخر الشهر) ومن 16 إلى 20 (عن 1–15). الإدارة تُعدّ الكشف، والمالك يعتمده، ثمّ يُسلَّم الصافي نقداً برمز الكابتن.</span>';
+  glTab(GL.tab);
+ } catch (e) {
+  document.getElementById("glHead").innerText = "تعذّر التحميل — " + (e && e.message || e);
+ } finally {
+  GL.busy = false;
+ }
+};
+
+window.glTab = function(t) {
+ GL.tab = t;
+ document.getElementById("glTabs").innerHTML = [ [ "pay", "راتب الكباتن" ], [ "batch", "كشف الفترة" ], [ "hand", "تسليم الراتب" ] ].map(x => `<button class="fp${x[0] === t ? " on" : ""}" onclick="glTab('${x[0]}')">${x[1]}</button>`).join("");
+ const B = document.getElementById("glBody");
+ B.innerHTML = '<div style="padding:14px;color:var(--ink2)">جاري التحميل…</div>';
+ ({
+  pay: glPay,
+  batch: glBatch,
+  hand: glHand
+ })[t]().catch(e => {
+  B.innerHTML = '<div style="padding:14px">تعذّر — ' + esc(e && e.message || e) + "</div>";
+ });
+};
+
+const glRow = a => `<div style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line2)">${a}</div>`;
+
+const glBtn = (txt, on, cls) => `<button class="adv-b ${cls || "ok"}" style="padding:6px 12px" onclick="${on}">${txt}</button>`;
+
+const glIn = (id, ph, type, w) => `<input id="${id}" class="srch" style="width:${w || 160}px;padding:8px" placeholder="${ph}" ${type ? `type="${type}" inputmode="numeric"` : ""}>`;
+
+async function glPay() {
+ document.getElementById("glBody").innerHTML = `<div class="srch-w"><span class="si material-symbols-rounded">search</span><input type="text" id="glQ" class="srch" placeholder="بحث بالاسم أو الهاتف..." oninput="glPayRender()"></div><div id="glPl" style="margin-top:8px"></div>`;
+ glPayRender();
+}
+
+window.glPayRender = function() {
+ const q = (document.getElementById("glQ").value || "").trim().replace(/^0/, "");
+ const L = Object.keys(GL.A).map(p => ({
+  p: p,
+  earn: +(GL.A[p] || {}).earn || 0,
+  due: +(GL.A[p] || {}).due || 0,
+  name: rateName(p)
+ })).filter(r => (r.earn > 0 || r.due > 0) && (!q || r.name.indexOf(q) > -1 || r.p.indexOf(q) > -1)).sort((a, b) => b.earn - a.earn);
+ document.getElementById("glPl").innerHTML = L.length ? L.slice(0, 400).map(r => glRow(`<b style="min-width:130px">${esc(r.name || "—")}</b><span style="direction:ltr;color:var(--ink2)">0${r.p}</span>\n    <span>راتبه المتراكم <b>${glN(r.earn)}</b></span>${r.due ? `<span>صافٍ معتمد ينتظر التسليم <b>${glN(r.due)}</b></span>` : ""}`)).join("") : '<div style="padding:14px;color:var(--ink2)">لا أحد.</div>';
+};
+
+async function glBatch() {
+ const all = (await db.ref(GL.R + "/gl/batch").once("value")).val() || {};
+ const ids = Object.keys(all).sort().reverse().slice(0, 6);
+ let h = `<div class="arch-alert" style="display:block;line-height:1.8;margin-bottom:10px">الكشف = راتب الكابتن عن الفترة المنتهية، تُخصم منه أوّلاً الأجور التي بيده للشركة، والصافي يُسلَّم نقداً.<br>${glBtn("إعداد كشف الفترة المنتهية", "glPrep()")} <span style="font-weight:400">ثمّ يعتمده المالك.</span></div>`;
+ h += ids.length ? ids.map(id => {
+  const b = all[id] || {}, t = b.tot || {};
+  const L = Object.keys(b.l || {}).map(p => Object.assign({
+   p: p
+  }, b.l[p])).sort((x, y) => y.g - x.g);
+  return `<div style="border:1px solid var(--line2);border-radius:12px;padding:10px;margin-bottom:10px">\n      <div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center"><b>${esc(glPer(b.per || id))}</b><span>${GL_ST[b.st] || esc(b.st)}</span>\n      <span>${glCapN(t.c)}</span><span>الراتب ${glN(t.g)}</span><span>المقاصّة ${glN(t.d)}</span><span>الصافي نقداً <b>${glN(t.n)}</b></span>\n      ${b.st === "prep" ? glBtn("سحب الكشف", "glBatchCancel('" + id + "')", "lt") : ""}</div>\n      <details style="margin-top:6px"><summary>الكباتن</summary>${L.map(x => glRow(`<b style="min-width:120px">${esc(rateName(x.p) || "—")}</b><span style="direction:ltr;color:var(--ink2)">0${x.p}</span><span>راتب ${glN(x.g)}</span><span>مقاصّة ${glN(x.d)}</span><span>صافٍ <b>${glN(x.n)}</b></span>${b.skip && b.skip[x.p] ? `<span style="color:var(--bad-dp,#b00)">لم يُصرف: ${esc(b.skip[x.p])}</span>` : ""}`)).join("")}</details></div>`;
+ }).join("") : '<div style="padding:10px;color:var(--ink2)">لا كشوف بعد.</div>';
+ document.getElementById("glBody").innerHTML = h;
+}
+
+function glAsk(o) {
+ return new Promise(done => {
+  const w = document.createElement("div");
+  w.setAttribute("role", "dialog");
+  w.setAttribute("aria-modal", "true");
+  w.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px";
+  w.innerHTML = `<div style="background:var(--base,#fff);color:var(--ink,#111);border-radius:18px;padding:20px;width:min(440px,100%);max-height:90vh;overflow:auto;line-height:1.8">\n      <div style="font-size:18px;font-weight:800;margin-bottom:8px">${esc(o.t)}</div>\n      ${o.amt ? `<div style="font-size:34px;font-weight:800;text-align:center;direction:ltr">${glN(o.amt)}</div><div style="text-align:center;color:var(--ink2)">دينار عراقيّ</div>` : ""}\n      ${(o.rows || []).map(x => `<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line2)"><span style="color:var(--ink2)">${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join("")}\n      ${o.n ? `<div class="arch-alert" style="display:block;line-height:1.8;margin-top:12px">${esc(o.n)}</div>` : ""}\n      ${o.ck ? `<label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" data-ck style="width:22px;height:22px;flex:none">${esc(o.ck)}</label>` : ""}\n      <div style="display:flex;gap:8px;margin-top:16px"><button class="adv-b ok" data-y style="flex:1"${o.ck ? " disabled" : ""}>${esc(o.ok)}</button>${o.one ? "" : '<button class="adv-b no" data-x style="flex:1">رجوع</button>'}</div></div>`;
+  const y = w.querySelector("[data-y]"), c = w.querySelector("[data-ck]"), x = w.querySelector("[data-x]"), end = v => {
+   w.remove();
+   done(v);
+  };
+  if (c) {
+   y.style.opacity = ".45";
+   c.onchange = () => {
+    y.disabled = !c.checked;
+    y.style.opacity = c.checked ? "1" : ".45";
+   };
+  }
+  y.onclick = () => end(true);
+  if (x) x.onclick = () => end(false);
+  document.body.appendChild(w);
+ });
+}
+
+const glSay = (t, n, rows) => glAsk({
+ t: t,
+ n: n,
+ rows: rows,
+ ok: "حسناً",
+ one: 1
+});
+
+window.glPrep = async function() {
+ if (!await glAsk({
+  t: "إعداد كشف الرواتب؟",
+  n: "يُحسب راتب كلّ كابتنٍ عن الفترة المنتهية ويُرسل إلى المالك. لا يتحرّك أيّ مالٍ قبل أن يعتمده ببصمته.",
+  ok: "أعدّ الكشف"
+ })) return;
+ try {
+  const r = await glPost({
+   action: "GL_BATCH_PREP"
+  });
+  if (r.success) await glSay("أُعدّ كشف رواتب " + glPer(r.per), "ينتظر الآن بصمة المالك في «مركز الحوت».", [ [ "الكباتن", r.tot.c ], [ "الراتب", glN(r.tot.g) ], [ "يُخصم من الأجور التي بأيديهم", glN(r.tot.d) ], [ "الصافي نقداً", glN(r.tot.n) ] ]); else await glSay("لم يُعدّ الكشف", r.msg || "تعذّر");
+ } catch (e) {
+  await glSay("لم نتأكّد من الإعداد", "انقطع الاتّصال. انظر الكشوف أدناه قبل أن تعيد.");
+ }
+ glTab("batch");
+};
+
+window.glBatchCancel = async function(id) {
+ if (!await glAsk({
+  t: "سحب كشف " + glPer((id.match(/^\d{4}-\d{2}-[ab]/) || [ id ])[0]) + "؟",
+  n: "لن يستطيع المالك اعتماده. يبقى مكتوباً في السجلّ أنّك سحبته، وتستطيع إعداد غيره.",
+  ok: "اسحب الكشف"
+ })) return;
+ try {
+  const r = await glPost({
+   action: "GL_BATCH_CANCEL",
+   id: id
+  });
+  if (r.success) toast("سُحب الكشف", "s"); else await glSay("لم يُسحب الكشف", r.msg || "تعذّر");
+ } catch (e) {
+  await glSay("لم نتأكّد من السحب", "انقطع الاتّصال. انظر حال الكشف أدناه.");
+ }
+ glTab("batch");
+};
+
+let GLH = null;
+
+const glPend = v => {
+ try {
+  if (v === undefined) return JSON.parse(localStorage.getItem("gl_hand") || "null");
+  if (v) localStorage.setItem("gl_hand", JSON.stringify(v)); else localStorage.removeItem("gl_hand");
+ } catch (e) {}
+ return null;
+};
+
+async function glHand() {
+ GLH = null;
+ const pd = glPend();
+ document.getElementById("glBody").innerHTML = (pd ? `<div class="arch-alert" style="display:block;line-height:1.8;margin-bottom:10px"><b>لم نتأكّد من تسجيل ${glN(pd.amt)} دينار لـ${esc(pd.name)}.</b><br>لا تسلّمه المال مرّةً ثانية. ${glBtn("تحقّق وأكمل التسجيل", "glHandRetry()")}</div>` : "") + `<div class="arch-alert" style="display:block;line-height:1.8;margin-bottom:10px">يفتح الكابتن «راتبي» في تطبيقه ويطلب رمزاً (6 أرقام لعشر دقائق) ويعطيك إيّاه. الرمز إثبات أنّه حضر واستلم. لا يُسلَّم إلّا الصافي الذي اعتمده المالك.</div>\n    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">${glIn("glHc", "رمز الكابتن", "number", 150)}${glBtn("بحث", "glHandLook()")}</div><div id="glHr" style="margin-top:10px"></div>`;
+}
+
+const glBad = m => {
+ const o = document.getElementById("glHr");
+ if (o) o.innerHTML = '<div style="color:var(--bad-dp,#b00);font-weight:700">' + esc(m) + "</div>";
+};
+
+window.glHandLook = async function() {
+ const code = document.getElementById("glHc").value.trim(), o = document.getElementById("glHr");
+ let r;
+ try {
+  r = await glPost({
+   action: "GL_HAND_LOOK",
+   code: code
+  });
+ } catch (e) {
+  return glBad("انقطع الاتّصال. أعد البحث.");
+ }
+ if (!r.success) return glBad(r.msg);
+ GLH = {
+  code: code,
+  p: r.p,
+  due: r.due,
+  name: r.name,
+  ik: glIk()
+ };
+ o.innerHTML = r.due > 0 ? `<div style="padding:12px;border:1px solid var(--line2);border-radius:12px"><b style="font-size:18px">${esc(r.name)}</b> <span style="direction:ltr;color:var(--ink2)">0${r.p}</span>\n    <div style="margin:8px 0">صافي راتبه المعتمد: <b style="font-size:20px">${glN(r.due)}</b> دينار</div>\n    <div style="display:flex;gap:8px;align-items:center">${glIn("glHa", "المبلغ", "number", 130)}${glBtn("التالي", "glHandDo()")}</div></div>` : `<div>${esc(r.name)}: لا صافي معتمد له الآن. لا تسلّمه مالاً.</div>`;
+ if (r.due > 0) document.getElementById("glHa").value = r.due;
+};
+
+window.glHandDo = async function() {
+ if (!GLH) return;
+ const amt = Math.round(+document.getElementById("glHa").value || 0);
+ if (!(amt > 0 && amt <= GLH.due)) return void glSay("المبلغ غير صحيح", "المبلغ من 1 إلى " + glN(GLH.due) + ".");
+ if (!await glAsk({
+  t: "تأكيد تسليم الراتب",
+  amt: amt,
+  rows: [ [ "إلى الكابتن", GLH.name ], [ "هاتفه", "0" + GLH.p ], [ "صافيه المعتمد", glN(GLH.due) ], [ "يبقى له", glN(GLH.due - amt) ] ],
+  n: GL.live ? "يُقيَّد من صندوق الإدارة ولا يُحذف، ويصل الكابتنَ إشعارٌ بالمبلغ." : "وضع التجربة: لا تسلّم مالاً حقيقيّاً.",
+  ck: GL.live ? "عددتُ المال أمامه وسلّمته بيده" : "فهمتُ أنّها تجربة",
+  ok: "سجّل التسليم"
+ })) return;
+ await glHandSend(Object.assign({
+  amt: amt
+ }, GLH));
+};
+
+window.glHandRetry = () => {
+ const p = glPend();
+ if (p) return glHandSend(p);
+};
+
+async function glHandSend(h) {
+ glPend(h);
+ let r;
+ try {
+  r = await glPost({
+   action: "GL_HAND",
+   code: h.code,
+   amt: h.amt,
+   ik: h.ik,
+   p: h.p
+  });
+ } catch (e) {
+  await glSay("لم نتأكّد من التسجيل", "انقطع الاتّصال. لا تسلّمه المال مرّةً ثانية. اضغط «تحقّق وأكمل التسجيل» حين يعود الإنترنت.");
+  return glTab("hand");
+ }
+ if (!r.success && /قيد التنفيذ/.test(r.msg || "")) {
+  await glSay("ما زال قيد التسجيل", "انتظر دقيقةً ثمّ اضغط «تحقّق وأكمل التسجيل». لا تسلّمه المال مرّةً ثانية.");
+  return glTab("hand");
+ }
+ glPend(null);
+ GLH = null;
+ if (r.success) {
+  await glSay("سُجّل تسليم الراتب", GL.live ? "وصل الكابتنَ إشعارٌ بالمبلغ." : "تجربة: لا مال حقيقيّ.", [ [ "الكابتن", h.name ], [ "المبلغ", glN(h.amt) + " دينار" ], [ "رقم العمليّة", String(r.k || "").slice(-8).toUpperCase() ] ]);
+ } else await glSay("لم يُسجَّل التسليم", (r.msg || "تعذّر") + " إن كنت سلّمته المال فاطلب منه رمزاً جديداً وسجّله.");
+ try {
+  GL.A = (await db.ref(GL.R + "/acct").once("value")).val() || {};
+ } catch (e) {}
+ glTab("hand");
+}
+
 window.insStart = function() {
  if (insBound) {
   insRender();
@@ -8592,6 +8882,7 @@ window.goTab = function(name) {
     if (name === "drivers" && gD) filtEnt("DRV");
     if (name === "insurance") insStart();
     if (name === "rating") rateStart();
+    if (name === "ledger") glStart();
     if (name === "joins") joinStart();
     if (name === "mgr") mgrInit();
     if (name === "posbridge") pbStart();
@@ -12502,7 +12793,7 @@ function admUiBusy() {
  return !!document.querySelector(".xs-bg.open,.mbg.open");
 }
 
-const MORE_TABS = [ [ "live", "radar", "الميدان" ], [ "orders", "receipt_long", "التقارير" ], [ "restaurants", "restaurant", "المطاعم" ], [ "drivers", "two_wheeler", "الأسطول" ], [ "joins", "how_to_reg", "الانضمام", "", "nbJoin" ], [ "advisor", "support_agent", "مستشارك", "bnAdvDot" ], [ "staff", "manage_accounts", "الموظفين", "bnStaffDot" ], [ "aiops", "bolt", "القيادة" ], [ "audit", "fact_check", "السجلّ" ], [ "clearing", "receipt", "التصفير", "bnClrDot", "nbClrDot" ], [ "posbridge", "print", "الطابعة", "", "nbPbDot" ], [ "insurance", "shield", "التأمين", "", "nbInsDot" ], [ "rating", "workspace_premium", "التقييم" ], [ "mgr", "waving_hand", "بلال" ], [ "ittihad", "storefront", "الاتحاد", "", "nbIttDot" ], [ "opsblock", "block", "الإيقاف", "bnObDot", "nbObDot" ] ];
+const MORE_TABS = [ [ "live", "radar", "الميدان" ], [ "orders", "receipt_long", "التقارير" ], [ "restaurants", "restaurant", "المطاعم" ], [ "drivers", "two_wheeler", "الأسطول" ], [ "joins", "how_to_reg", "الانضمام", "", "nbJoin" ], [ "advisor", "support_agent", "مستشارك", "bnAdvDot" ], [ "staff", "manage_accounts", "الموظفين", "bnStaffDot" ], [ "aiops", "bolt", "القيادة" ], [ "audit", "fact_check", "السجلّ" ], [ "clearing", "receipt", "التصفير", "bnClrDot", "nbClrDot" ], [ "posbridge", "print", "الطابعة", "", "nbPbDot" ], [ "insurance", "shield", "التأمين", "", "nbInsDot" ], [ "rating", "workspace_premium", "التقييم" ], [ "ledger", "payments", "الرواتب" ], [ "mgr", "waving_hand", "بلال" ], [ "ittihad", "storefront", "الاتحاد", "", "nbIttDot" ], [ "opsblock", "block", "الإيقاف", "bnObDot", "nbObDot" ] ];
 
 const MAIN_TABS = {
  live: 1,
