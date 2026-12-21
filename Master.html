@@ -2388,7 +2388,7 @@ let staffSessions = {}, staffLog = [], staffRoster = [], _stInit = false, stEdit
 
 let staffPerms = {};
 
-const ST_PERMS = [ [ "assign", "👑 التعيين السياديّ" ], [ "withdraw", "↩️ سحب الطلبات" ], [ "delete", "🗑 حذف الطلبات" ], [ "message", "💬 التواصل مع الكباتن" ], [ "complete", "✅ الإتمام القسريّ" ], [ "ins", "🛡 التأمينات (المعدّات + استلام المال)" ] ];
+const ST_PERMS = [ [ "assign", "👑 التعيين السياديّ" ], [ "withdraw", "↩️ سحب الطلبات" ], [ "delete", "🗑 حذف الطلبات" ], [ "message", "💬 التواصل مع الكباتن" ], [ "complete", "✅ الإتمام القسريّ" ], [ "drvok", "🧑‍✈️ قبول الكباتن الجدد" ], [ "ins", "🛡 التأمينات (المعدّات + استلام المال)" ] ];
 
 function stPermsEff(e) {
  const rec = staffPerms[nP(e.phone)];
@@ -2403,7 +2403,7 @@ function stPermsEff(e) {
  const raw = Array.isArray(e.perms) ? e.perms.map(x => String(x).toLowerCase()) : [];
  const all = !raw.length || raw.indexOf("*") > -1;
  const o = {};
- ST_PERMS.forEach(([k]) => o[k] = k === "ins" ? raw.indexOf("ins") > -1 : all || raw.indexOf(k) > -1);
+ ST_PERMS.forEach(([k]) => o[k] = k === "ins" || k === "drvok" ? raw.indexOf(k) > -1 : all || raw.indexOf(k) > -1);
  return {
   o: o,
   legacy: true
@@ -11505,7 +11505,8 @@ function renderStaffLog() {
   ASSIGN: "👑",
   COMPLETE: "✅",
   DELETE: "🗑",
-  WITHDRAW: "↩"
+  WITHDRAW: "↩",
+  DRIVER_OK: "🧑‍✈️"
  };
  const nmMap = {
   LOGIN: "تسجيل دخول",
@@ -11513,7 +11514,8 @@ function renderStaffLog() {
   ASSIGN: "تعيين قسري",
   COMPLETE: "إكمال طلب",
   DELETE: "حذف طلب",
-  WITHDRAW: "سحب طلب"
+  WITHDRAW: "سحب طلب",
+  DRIVER_OK: "قبول كابتن جديد"
  };
  const q = asQ(document.getElementById("staffLogSch")?.value || "");
  const list = q.on ? staffLog.filter(e => asScore(q, [ e.staffName, nmMap[e.action] || e.action, e.details, e.orderId, e.action, fmtDateTime(e.timestamp) ], [ e.staffPhone ]) > 0) : staffLog;
@@ -11531,7 +11533,8 @@ function renderStaffLog() {
   ASSIGN: "var(--violet)",
   COMPLETE: "var(--jade)",
   DELETE: "var(--rose)",
-  WITHDRAW: "var(--amber)"
+  WITHDRAW: "var(--amber)",
+  DRIVER_OK: "var(--jade)"
  };
  let html = "";
  list.forEach(e => {
@@ -11876,7 +11879,8 @@ window.opStaffPerf = function(phone) {
   ASSIGN: "👑",
   COMPLETE: "✅",
   DELETE: "🗑",
-  WITHDRAW: "↩"
+  WITHDRAW: "↩",
+  DRIVER_OK: "🧑‍✈️"
  };
  let recentHtml = recent.length ? recent.map(e => `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line2)"><span>${icoMap[e.action] || "⚡"}</span><span style="flex:1;font-size:.74rem;font-weight:700;color:var(--ink3)">${esc(e.details || e.action)}</span><span style="font-size:.64rem;color:var(--ink4)">${fmtTime(e.timestamp)}</span></div>`).join("") : `<div style="text-align:center;color:var(--ink4);font-size:.78rem;padding:14px">لا أفعال بعد</div>`;
  document.getElementById("perfBody").innerHTML = `\n    <div style="text-align:center;margin-bottom:14px">\n      <span class="dr-rt ${rt.cls}" style="font-size:.82rem">${rt.ic} ${rt.lbl}</span>\n      <div style="margin-top:8px">${onlineBadge}</div>\n    </div>\n    <div class="dm-row" style="margin-bottom:8px">\n      <div class="dm-it">🕐 الدخول: ${fmtTime(sess.login_time)}</div>\n      <div class="dm-it">⚡ آخر نشاط: ${fmtTime(sess.last_activity)}</div>\n    </div>\n    ${sess.online !== true && sess.logout_time ? `<div class="dm-it" style="width:100%;margin-bottom:8px">🔴 آخر خروج: ${esc(fmtDateTime(sess.logout_time))}</div>` : ""}\n    <div id="perfLoc" style="margin-bottom:12px"><div style="text-align:center;color:var(--ink4);font-size:.72rem;padding:8px">📍 جارٍ تحميل الموقع…</div></div>\n    <div class="arch-kpi" style="grid-template-columns:repeat(2,1fr);margin-bottom:14px">\n      <div class="ak akb"><div class="ak-n" style="font-size:1.3rem">${st.counts.ASSIGN}</div><div class="ak-l">تعيين قسري</div></div>\n      <div class="ak akg"><div class="ak-n" style="font-size:1.3rem">${st.counts.COMPLETE}</div><div class="ak-l">إكمال طلب</div></div>\n      <div class="ak aka"><div class="ak-n" style="font-size:1.3rem">${st.counts.WITHDRAW}</div><div class="ak-l">سحب طلب</div></div>\n      <div class="ak akr"><div class="ak-n" style="font-size:1.3rem">${st.counts.DELETE}</div><div class="ak-l">حذف طلب</div></div>\n    </div>\n    <div style="font-weight:800;color:var(--ink);font-size:.82rem;margin-bottom:6px">📜 آخر 10 أفعال</div>\n    <div style="background:var(--base2);border-radius:12px;padding:6px 12px;border:1px solid var(--line2)">${recentHtml}</div>`;
@@ -11962,6 +11966,7 @@ window.svStaff = async function() {
      complete: false,
      message: false,
      ins: false,
+     drvok: false,
      updated_at: (new Date).toISOString(),
      updated_by: "admin"
     });
