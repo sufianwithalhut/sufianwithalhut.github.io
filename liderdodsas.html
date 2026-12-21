@@ -1001,6 +1001,10 @@ button,input,select,textarea{font-family:'Cairo',sans-serif;}
 .dok-n{font-size:.9rem;font-weight:900;color:#0f172a}
 .dok-m{font-size:.72rem;font-weight:700;color:#64748b;margin-top:3px;line-height:1.7}
 .dok-m .in{color:#b45309;font-weight:900}
+.dok-m .cm{color:#0f172a;font-weight:900}
+.dok-tabs{display:flex;gap:7px;margin-bottom:12px}
+.dok-tabs button{flex:1;font:inherit;font-size:.82rem;font-weight:900;border-radius:11px;padding:9px;cursor:pointer;border:1.5px solid #dbe3ef;background:#fff;color:#475569}
+.dok-tabs button.on{border-color:#1d4ed8;background:#1d4ed8;color:#fff}
 .dok-a{display:flex;gap:7px;margin-top:9px}
 .dok-a a,.dok-a button{font:inherit;font-size:.78rem;font-weight:900;border-radius:10px;padding:9px 10px;cursor:pointer;text-align:center;text-decoration:none;border:1.5px solid #dbe3ef;background:#fff;color:#1e293b}
 .dok-a .ok{flex:1;border-color:#15803d;background:#15803d;color:#fff}
@@ -1405,7 +1409,7 @@ body.itt-on #fbSt{bottom:calc(222px + env(safe-area-inset-bottom));}
     <div class="crew reveal" id="crewBox" style="animation-delay:.08s">
       <div class="crew-head">
         <div class="crew-ttl">👥 كباتن اليوم
-          <button class="crew-ins-hdr" id="insPayBtn" onclick="event.stopPropagation();insPayOpen()" style="display:none" title="استلام تأمينٍ ماليّ من أيّ كابتن برقمه">💵 استلام تأمين</button><button class="crew-ins-hdr dok-btn" id="drvOkBtn" onclick="event.stopPropagation();drvOkOpen()" style="display:none" title="كباتن سجّلوا وينتظرون الموافقة">كباتن جدد <b id="drvOkN">0</b></button><span class="crew-count" id="crewCount">0 متصل</span>
+          <button class="crew-ins-hdr" id="insPayBtn" onclick="event.stopPropagation();insPayOpen()" style="display:none" title="استلام تأمينٍ ماليّ من أيّ كابتن برقمه">💵 استلام تأمين</button><button class="crew-ins-hdr dok-btn" id="joinBtn" onclick="event.stopPropagation();joinOpen()" style="display:none" title="سجّلوا وينتظرون الموافقة"><span id="joinBtnT">كباتن جدد</span> <b id="joinN">0</b></button><span class="crew-count" id="crewCount">0 متصل</span>
         </div>
         <button class="crew-toggle" id="crewToggle" onclick="toggleCrew()">▲ إخفاء</button>
       </div>
@@ -1628,13 +1632,14 @@ body.itt-on #fbSt{bottom:calc(222px + env(safe-area-inset-bottom));}
 </div>
 
 <button type="button" class="ai-esc-bar" id="aiEscBar" onclick="aiEscOpen()"></button>   
-<div id="dokModal" onclick="if(event.target.id==='dokModal')drvOkClose()">   
+<div id="dokModal" onclick="if(event.target.id==='dokModal')joinClose()">   
   <div class="bc-box">
-    <div class="bc-h">كباتن ينتظرون الموافقة</div>
-    <div class="bc-s">اتّصل به وتأكّد منه أوّلاً. بعد الموافقة يدخل التطبيق فوراً.</div>
-    <input class="bc-in" id="dokQ" placeholder="ابحث بالاسم أو الرقم" oninput="drvOkPaint()" autocomplete="off">
+    <div class="dok-tabs" id="dokTabs" style="display:none"></div>
+    <div class="bc-h" id="dokH"></div>
+    <div class="bc-s" id="dokS"></div>
+    <input class="bc-in" id="dokQ" placeholder="ابحث بالاسم أو الرقم" oninput="joinPaint()" autocomplete="off">
     <div class="dok-list" id="dokList"></div>
-    <div class="bc-acts"><button class="bc-cx" onclick="drvOkClose()">إغلاق</button></div>
+    <div class="bc-acts"><button class="bc-cx" onclick="joinClose()">إغلاق</button></div>
   </div>
 </div>
 <div id="bcModal" onclick="if(event.target.id==='bcModal')bcClose()">
@@ -1718,7 +1723,7 @@ let STOKEN = "", EMP_NAME = "", EMP_PHONE = "";
 let EMP_PERMS = null, EMP_PERMS_ALL = true, _permsLoaded = false;
 
 function canDo(p) {
- if (p === "ins" || p === "drvok") return Array.isArray(EMP_PERMS) && EMP_PERMS.indexOf(p) > -1;
+ if (p === "ins" || p === "drvok" || p === "resok") return Array.isArray(EMP_PERMS) && EMP_PERMS.indexOf(p) > -1;
  if (EMP_PERMS_ALL) return true;
  if (!Array.isArray(EMP_PERMS)) return true;
  return EMP_PERMS.indexOf(p) > -1;
@@ -2307,7 +2312,7 @@ function applyPermsToUi() {
  if (cf && _ccStarted) cf.style.display = msg ? "flex" : "none"; else if (cf && !msg) cf.style.display = "none";
  _tog("bcOpenBtn", msg);
  try {
-  drvOkSync();
+  joinSync();
  } catch (_) {}
  _tog("insPayBtn", canDo("ins"));
  _tog("ctBar", msg);
@@ -2645,7 +2650,7 @@ function attachDataListeners() {
  if (EMP_PHONE) listen("staff_perms/" + EMP_PHONE, snap => {
   const v = snap.val();
   if (v && typeof v === "object") {
-   EMP_PERMS = [ "assign", "withdraw", "delete", "complete", "message", "ins", "drvok" ].filter(k => v[k] === true);
+   EMP_PERMS = [ "assign", "withdraw", "delete", "complete", "message", "ins", "drvok", "resok" ].filter(k => v[k] === true);
    EMP_PERMS_ALL = false;
    _permsLoaded = true;
    applyPermsToUi();
@@ -3086,48 +3091,99 @@ function insCrewRow(p) {
  }).join("")}${can ? `<button class="crew-ins-pay" onclick="insPayOpen('${q}')" title="استلام تأمينٍ ماليّ من الكابتن">💵 تأمين</button>` : ""}</div>`;
 }
 
-let _dokL = null, _dokMap = {}, _dokSeen = null, _dokBusy = {};
-
-function drvOkSync() {
- const on = canDo("drvok"), b = document.getElementById("drvOkBtn");
- if (b) b.style.display = on ? "" : "none";
- if (on && !(_dokL && fbL.indexOf(_dokL) > -1)) {
-  const ref = db.ref("drivers_pending/list"), cb = snap => {
-   _dokMap = snap.val() || {};
-   drvOkOnData();
-  };
-  _dokL = {
-   ref: ref,
-   cb: cb
-  };
-  fbL.push(_dokL);
-  ref.on("value", cb, () => {
-   _dokMap = {};
-   drvOkPaint();
-  });
- } else if (!on && _dokL) {
-  try {
-   _dokL.ref.off("value", _dokL.cb);
-  } catch (_) {}
-  fbL = fbL.filter(x => x !== _dokL);
-  _dokL = null;
-  _dokMap = {};
-  _dokSeen = null;
-  drvOkClose();
+const JOIN = {
+ d: {
+  perm: "drvok",
+  node: "drivers_pending/list",
+  act: "STAFF_DRV_OK",
+  f: "driverPhone",
+  btn: "كباتن جدد",
+  tab: "كباتن",
+  none: "لا كابتن ينتظر الآن",
+  h: "كباتن ينتظرون الموافقة",
+  s: "اتّصل به وتأكّد منه أوّلاً. بعد الموافقة يدخل التطبيق فوراً.",
+  nw: n => n === 2 ? "كابتنان جديدان ينتظران الموافقة" : n + (n <= 10 ? " كباتن جدد ينتظرون" : " كابتناً جديداً ينتظرون") + " الموافقة",
+  one: "كابتن جديد ينتظر الموافقة: "
+ },
+ r: {
+  perm: "resok",
+  node: "restaurants_pending/list",
+  act: "STAFF_RES_OK",
+  f: "resPhone",
+  btn: "مطاعم جديدة",
+  tab: "مطاعم",
+  none: "لا مطعم ينتظر الآن",
+  h: "مطاعم تنتظر الموافقة",
+  s: "اتّصل به وتأكّد من العمولة والموقع أوّلاً. بعد الموافقة يدخل لوحته ويرسل الطلبات فوراً.",
+  nw: n => n === 2 ? "مطعمان جديدان ينتظران الموافقة" : n + (n <= 10 ? " مطاعم جديدة تنتظر" : " مطعماً جديداً تنتظر") + " الموافقة",
+  one: "مطعم جديد ينتظر الموافقة: "
  }
+};
+
+const _join = {
+ d: {
+  L: null,
+  map: {},
+  seen: null,
+  busy: {}
+ },
+ r: {
+  L: null,
+  map: {},
+  seen: null,
+  busy: {}
+ }
+};
+
+let _joinCur = "d";
+
+const joinCan = () => [ "d", "r" ].filter(k => canDo(JOIN[k].perm));
+
+function joinSync() {
+ [ "d", "r" ].forEach(k => {
+  const J = JOIN[k], S = _join[k], on = canDo(J.perm);
+  if (on && !(S.L && fbL.indexOf(S.L) > -1)) {
+   const ref = db.ref(J.node), cb = snap => {
+    S.map = snap.val() || {};
+    joinOnData(k);
+   };
+   S.L = {
+    ref: ref,
+    cb: cb
+   };
+   fbL.push(S.L);
+   ref.on("value", cb, () => {
+    S.map = {};
+    joinPaint();
+   });
+  } else if (!on && S.L) {
+   try {
+    S.L.ref.off("value", S.L.cb);
+   } catch (_) {}
+   fbL = fbL.filter(x => x !== S.L);
+   S.L = null;
+   S.map = {};
+   S.seen = null;
+  }
+ });
+ const ks = joinCan(), b = document.getElementById("joinBtn"), t = document.getElementById("joinBtnT");
+ if (b) b.style.display = ks.length ? "" : "none";
+ if (t) t.textContent = ks.length > 1 ? "طلبات الانضمام" : ks.length ? JOIN[ks[0]].btn : "";
+ if (!ks.length) joinClose(); else if (ks.indexOf(_joinCur) < 0) _joinCur = ks[0];
+ joinPaint();
 }
 
-function drvOkOnData() {
- const ks = Object.keys(_dokMap);
- if (_dokSeen) {
-  const nw = ks.filter(k => !_dokSeen.has(k));
-  if (nw.length) toast(nw.length === 1 ? "كابتن جديد ينتظر الموافقة: " + esc((_dokMap[nw[0]] || {}).n || "") : nw.length + " كباتن جدد ينتظرون الموافقة");
+function joinOnData(k) {
+ const J = JOIN[k], S = _join[k], ks = Object.keys(S.map);
+ if (S.seen) {
+  const nw = ks.filter(x => !S.seen.has(x));
+  if (nw.length) toast(nw.length === 1 ? J.one + esc((S.map[nw[0]] || {}).n || "") : J.nw(nw.length));
  }
- _dokSeen = new Set(ks);
- drvOkPaint();
+ S.seen = new Set(ks);
+ joinPaint();
 }
 
-function drvOkAgo(t) {
+function joinAgo(t) {
  const m = Math.floor((Date.now() - Number(t || 0)) / 6e4);
  if (!(Number(t) > 0) || m < 0) return "";
  if (m < 60) return m < 2 ? "الآن" : m === 2 ? "قبل دقيقتين" : "قبل " + m + (m <= 10 ? " دقائق" : " دقيقة");
@@ -3137,43 +3193,77 @@ function drvOkAgo(t) {
  return d === 1 ? "أمس" : d === 2 ? "قبل يومين" : "قبل " + d + (d <= 10 ? " أيّام" : " يوماً");
 }
 
-function drvOkPaint() {
- const n = Object.keys(_dokMap).length, c = document.getElementById("drvOkN"), b = document.getElementById("drvOkBtn");
+function joinComm(c) {
+ const s = String(c == null ? "" : c).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim();
+ if (!s || s === "0") return "غير مكتوبة";
+ const num = x => {
+  const t = String(x || "").trim(), v = Number(t.replace(/,/g, ""));
+  return /^[\d,.]+$/.test(t) && v > 0 ? v.toLocaleString("en-US") : esc(t || "؟");
+ };
+ if (s.indexOf("شهري") > -1) return "اشتراك شهريّ " + num(s.replace("شهري", "")) + " د.ع";
+ if (s.indexOf("/") > -1) {
+  const p = s.split("/");
+  return "مناصفة: السائق " + num(p[0]) + " والمطعم " + num(p[1]);
+ }
+ return /^[\d,.]+$/.test(s) ? num(s) + " د.ع على كلّ طلب" : esc(s);
+}
+
+const joinNoLoc = x => !(Number(x.la) && Number(x.ln));
+
+function joinPaint() {
+ const can = joinCan(), n = can.reduce((a, k) => a + Object.keys(_join[k].map).length, 0), c = document.getElementById("joinN"), b = document.getElementById("joinBtn");
  if (c) c.textContent = n;
  if (b) b.classList.toggle("has", n > 0);
  const m = document.getElementById("dokModal"), l = document.getElementById("dokList");
  if (!m || !l || !m.classList.contains("open")) return;
+ const k = _joinCur, J = JOIN[k], S = _join[k];
+ document.getElementById("dokH").textContent = J.h;
+ document.getElementById("dokS").textContent = J.s;
+ const tb = document.getElementById("dokTabs");
+ tb.style.display = can.length > 1 ? "" : "none";
+ tb.innerHTML = can.map(x => '<button class="' + (x === k ? "on" : "") + '" onclick="joinTab(\'' + x + "')\">" + JOIN[x].tab + " <b>" + Object.keys(_join[x].map).length + "</b></button>").join("");
  const q = String((document.getElementById("dokQ") || {}).value || "").trim(), qd = q.replace(/\D/g, "").replace(/^0/, "");
- const all = Object.keys(_dokMap).filter(p => !q || String(_dokMap[p].n || "").indexOf(q) > -1 || qd.length > 2 && p.indexOf(qd) > -1).sort((x, y) => (Number(_dokMap[y].at) || 0) - (Number(_dokMap[x].at) || 0));
+ const all = Object.keys(S.map).filter(p => !q || String(S.map[p].n || "").indexOf(q) > -1 || qd.length > 2 && p.indexOf(qd) > -1).sort((x, y) => (Number(S.map[y].at) || 0) - (Number(S.map[x].at) || 0));
  if (!all.length) {
-  l.innerHTML = '<div class="bc-none">' + (q ? "لا أحد بهذا الاسم أو الرقم" : "لا أحد ينتظر الآن") + "</div>";
+  l.innerHTML = '<div class="bc-none">' + (q ? "لا أحد بهذا الاسم أو الرقم" : J.none) + "</div>";
   return;
  }
  l.innerHTML = all.slice(0, 40).map(p => {
-  const x = _dokMap[p] || {}, ago = drvOkAgo(x.at), inApp = !!drvLocs[p];
-  return '<div class="dok-r"><div class="dok-n">' + esc(x.n || "بلا اسم") + '</div><div class="dok-m"><span dir="ltr">0' + esc(p) + "</span>" + (ago ? " · سجّل " + ago : "") + (x.sh ? " · " + esc(x.sh) : "") + (inApp ? '<br><span class="in">دخل التطبيق سابقاً قبل أن يُوافَق عليه</span>' : "") + '</div><div class="dok-a"><button class="ok" ' + (_dokBusy[p] ? "disabled" : "") + " onclick=\"drvOkGo('" + esc(p) + "')\">" + (_dokBusy[p] ? "جارٍ الحفظ…" : "موافقة") + "</button>" + '<a href="tel:0' + esc(p) + '">اتّصال</a><button onclick="waOpen(\'' + esc(p) + "')\">واتساب</button></div></div>";
+  const x = S.map[p] || {}, ago = joinAgo(x.at), no = k === "r" && joinNoLoc(x), bz = !!S.busy[p];
+  return '<div class="dok-r"><div class="dok-n">' + esc(x.n || "بلا اسم") + '</div><div class="dok-m"><span dir="ltr">0' + esc(p) + "</span>" + (ago ? " · سجّل " + ago : "") + (k === "d" ? (x.sh ? " · " + esc(x.sh) : "") + (drvLocs[p] ? '<br><span class="in">دخل التطبيق سابقاً قبل أن يُوافَق عليه</span>' : "") : (x.ar ? " · " + esc(x.ar) : "") + '<br>العمولة: <b class="cm">' + joinComm(x.cm) + "</b>" + (x.py ? " · " + esc(x.py) : "") + (Number(x.pl) > 0 ? "" : '<br><span class="in">لم يكتب قائمة أسعار التوصيل</span>') + (no ? '<br><span class="in">موقعه غير محدّد — تضبطه الإدارة أوّلاً</span>' : "")) + '</div><div class="dok-a"><button class="ok" ' + (bz || no ? "disabled" : "") + " onclick=\"joinGo('" + k + "','" + esc(p) + "')\">" + (bz ? "جارٍ الحفظ…" : "موافقة") + "</button>" + (k === "r" && !no ? '<a href="https://www.google.com/maps?q=' + Number(x.la) + "," + Number(x.ln) + '" target="_blank" rel="noopener">الموقع</a>' : "") + '<a href="tel:0' + esc(p) + '">اتّصال</a><button onclick="waOpen(\'' + esc(p) + "')\">واتساب</button></div></div>";
  }).join("") + (all.length > 40 ? '<div class="bc-none">و' + (all.length - 40) + " أقدم منهم — ابحث بالاسم أو الرقم</div>" : "");
 }
 
-window.drvOkOpen = function() {
- if (!canDo("drvok")) return;
+window.joinTab = function(k) {
+ if (!JOIN[k] || !canDo(JOIN[k].perm)) return;
+ _joinCur = k;
+ const q = document.getElementById("dokQ");
+ if (q) q.value = "";
+ joinPaint();
+};
+
+window.joinOpen = function() {
+ const ks = joinCan();
+ if (!ks.length) return;
+ if (ks.indexOf(_joinCur) < 0 || !Object.keys(_join[_joinCur].map).length) _joinCur = ks.find(k => Object.keys(_join[k].map).length) || ks[0];
  const q = document.getElementById("dokQ");
  if (q) q.value = "";
  document.getElementById("dokModal").classList.add("open");
- drvOkPaint();
+ joinPaint();
 };
 
-window.drvOkClose = function() {
+window.joinClose = function() {
  const m = document.getElementById("dokModal");
  if (m) m.classList.remove("open");
 };
 
-window.drvOkGo = async function(p) {
- if (!canDo("drvok") || _dokBusy[p]) return;
- const nm = (_dokMap[p] || {}).n || "0" + p;
- if (!confirm("الموافقة على الكابتن «" + nm + "»؟\nيدخل التطبيق فوراً ويستلم الطلبات.")) return;
- _dokBusy[p] = 1;
- drvOkPaint();
+window.joinGo = async function(k, p) {
+ const J = JOIN[k], S = _join[k];
+ if (!J || !canDo(J.perm) || S.busy[p]) return;
+ const x = S.map[p] || {}, nm = x.n || "0" + p;
+ if (!confirm(k === "d" ? "الموافقة على الكابتن «" + nm + "»؟\nيدخل التطبيق فوراً ويستلم الطلبات." : "الموافقة على مطعم «" + nm + "»؟\nالعمولة: " + joinComm(x.cm).replace(/&[a-z#0-9]+;/g, " ") + "\nيدخل لوحته ويرسل الطلبات فوراً.")) return;
+ S.busy[p] = 1;
+ joinPaint();
  try {
   const call = async () => {
    const ctrl = new AbortController, tm = setTimeout(() => ctrl.abort(), 3e4);
@@ -3184,8 +3274,8 @@ window.drvOkGo = async function(p) {
       "Content-Type": "application/json"
      },
      body: JSON.stringify({
-      action: "STAFF_DRV_OK",
-      driverPhone: p,
+      action: J.act,
+      [J.f]: p,
       stoken: STOKEN
      }),
      signal: ctrl.signal
@@ -3198,14 +3288,14 @@ window.drvOkGo = async function(p) {
   let d = await call();
   if (d && d.success === false && /الجلسة/.test(d.msg || "") && await healAuth()) d = await call();
   if (d && d.success) {
-   delete _dokMap[p];
+   delete S.map[p];
    toast(d.already ? "مقبولٌ من قبل: " + esc(nm) : "تمّت الموافقة على " + esc(nm));
   } else alert(d && d.msg || "تعذّر الحفظ — أعد المحاولة.");
  } catch (e) {
   alert("تعذّر الاتّصال. إن بقي الاسم في القائمة بعد دقيقة فأعد المحاولة.");
  }
- delete _dokBusy[p];
- drvOkPaint();
+ delete S.busy[p];
+ joinPaint();
 };
 
 window.insItemTog = async function(p, k) {
