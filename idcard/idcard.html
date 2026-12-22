@@ -53,18 +53,25 @@ label.f{display:block;font-weight:800;font-size:.92rem;margin:16px 0 6px}
 .fc b{display:block;font-size:1rem;font-weight:800}.fc span{display:block;font-size:.86rem;font-weight:600;color:var(--mut)}
 .in.tx{direction:rtl;letter-spacing:0;font-size:1.15rem}.strip{margin-top:6px;border-radius:12px;overflow:hidden;background:#0E1729}.strip img{display:block;width:100%}
 .nl{margin-top:12px;font-size:.95rem;font-weight:700;color:var(--ink2)}.nl b{color:var(--ink);font-weight:800}
+#lv{margin:14px auto 0;width:min(84vw,360px);aspect-ratio:1;position:relative}#lv video{width:100%;height:100%;object-fit:cover;border-radius:50%;background:#0E1729;transform:scaleX(-1);display:block}
+#lv svg{position:absolute;inset:-9px;width:calc(100% + 18px);height:calc(100% + 18px);transform:rotate(-90deg);pointer-events:none}#lv circle{fill:none;stroke-width:2.2}
+#sy{font-size:1.22rem;min-height:2em}#lv+p{margin-top:16px}
+.me{display:block;width:min(66vw,270px);aspect-ratio:1;border-radius:50%;margin:20px auto 0;background:#E6EBF2}
+.fg{display:block;width:min(56vw,210px);margin:18px auto 0}
 .fc button{border:0;background:none;color:var(--royal);font-weight:800;font-size:.9rem;padding:8px 0;min-height:40px}
 @media (prefers-reduced-motion:reduce){.sp{animation-duration:3s}}
 </style>
 </head>
 <body>
 <header><b>هويّتك الوطنيّة</b><button class="x" id="x" type="button">إغلاق</button></header>
-<div class="dots" id="dots"><i></i><i></i><i></i></div>
+<div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
 <main id="m"></main>
 <footer id="ft"></footer>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
-<script src="mrz.js?v=35185"></script>
-<script src="face.js?v=35185"></script>
+<input type="file" id="self" accept="image/*" capture="user" hidden>
+<script src="mrz.js?v=35189"></script>
+<script src="face.js?v=35189"></script>
+<script src="portrait.js?v=35189"></script>
 <script>
 "use strict";
 
@@ -80,8 +87,13 @@ const P = (() => {
  }
 })();
 
+const FO = !!(P && P.face);
+
 const S = {
  step: 0,
+ me: null,
+ miss: 0,
+ bent: 0,
  front: null,
  back: null,
  face: null,
@@ -92,6 +104,11 @@ const S = {
  nmP: null,
  strip: ""
 }, REG = !!(P && P.reg);
+
+if (FO) {
+ document.title = $("header b").textContent = "صورتك";
+ $("#dots").style.display = "none";
+}
 
 if (REG) {
  document.title = "تسجيل كابتن جديد";
@@ -187,7 +204,7 @@ function shot(k, err) {
  const back = k === "back";
  S.step = back ? 1 : 0;
  S.cur = k;
- paint("<h1>" + (back ? "صوّر ظهر البطاقة" : "صوّر وجه البطاقة") + "</h1><p>" + (back ? "الجهة التي فيها ثلاثة أسطرٍ من الأحرف والأرقام في الأسفل. يقرأ هاتفك منها الرقم الوطنيّ." : "الجهة التي فيها صورتك واسمك.") + "</p>" + (err ? '<div class="n r">' + esc(err) + "</div>" : "") + '<div class="pic">' + CARD(back) + "</div><ul>" + tip("البطاقة تملأ الشاشة وأطرافها الأربعة ظاهرة") + tip("ضوءٌ جيّد بلا لمعةٍ على البطاقة") + tip("ثبّت يدك حتى تتّضح الكتابة") + "</ul>" + (back ? "" : '<div class="n i">لا يراها المطعم ولا أيّ كابتن. تُحفظ في سجلّك عند الإدارة وحدها، ويظهر للمطعم وجهك فقط.</div>'), [ [ "افتح الكاميرا", () => $("#cam").click() ] ].concat(back ? [ [ "رجوع", () => look("front"), "s" ] ] : []));
+ paint("<h1>" + (back ? "صوّر ظهر البطاقة" : "صوّر وجه البطاقة") + "</h1><p>" + (back ? "الجهة التي فيها ثلاثة أسطرٍ من الأحرف والأرقام في الأسفل. يقرأ هاتفك منها الرقم الوطنيّ." : "الجهة التي فيها صورتك واسمك.") + "</p>" + (err ? '<div class="n r">' + esc(err) + "</div>" : "") + '<div class="pic">' + CARD(back) + "</div><ul>" + tip("البطاقة تملأ الشاشة وأطرافها الأربعة ظاهرة") + tip("ضوءٌ جيّد بلا لمعةٍ على البطاقة") + tip("ثبّت يدك حتى تتّضح الكتابة") + "</ul>" + (back ? "" : '<div class="n i">لا يرى المطعم بطاقتك ولا أيّ كابتن. تُحفظ في سجلّك عند الإدارة وحدها.</div>'), [ [ "افتح الكاميرا", () => $("#cam").click() ] ].concat(back ? [ [ "رجوع", () => look("front"), "s" ] ] : []));
 }
 
 $("#cam").onchange = async e => {
@@ -207,7 +224,7 @@ $("#cam").onchange = async e => {
     url: shrink(u, 1600, .82, 11e5),
     q: sharp(u)
    };
-   if (S.auto) S.face = cut(480).toDataURL("image/jpeg", .86);
+   if (S.auto) S.face = cut(S.front.c, S.crop, 480).toDataURL("image/jpeg", .86);
    nameRead(u);
   } else S[k] = {
    c: c,
@@ -257,7 +274,7 @@ const LIB = {}, js = s => LIB[s] || (LIB[s] = new Promise((ok, no) => {
  document.head.appendChild(e);
 }));
 
-const libs = () => js("tesseract.min.js").then(() => js("ocr.js?v=35185")).then(() => js("name.js?v=35185"));
+const libs = () => js("tesseract.min.js").then(() => js("ocr.js?v=35189")).then(() => js("name.js?v=35189"));
 
 function nameRead(c) {
  S.nm = null;
@@ -304,8 +321,7 @@ function look(k) {
  const back = k === "back", o = S[k], dim = o.q.l < 55, blur = o.q.v < 18;
  S.step = back ? 1 : 0;
  S.cur = k;
- paint("<h1>هل الصورة واضحة؟</h1><p>" + (back ? "تأكّد أنّ الأسطر الثلاثة في الأسفل تُقرأ كلّها." : "تأكّد أنّ اسمك ورقمك ووجهك واضحة.") + "</p>" + (dim ? '<div class="n w">الصورة مظلمة. صوّر في ضوءٍ أقوى.</div>' : blur ? '<div class="n w" id="blr">الصورة تبدو غير واضحة. ثبّت يدك وأعد التصوير.</div>' : "") + (back || S.face ? "" : '<div class="n w">لم يجد هاتفك وجهك في الصورة. إن كانت هذه الجهة التي فيها صورتك فتابع وضع وجهك بيدك، وإلّا فأعد التصوير.</div>') + '<div class="pic has"><img alt="" src="' + o.url + '"></div>' + (!back && S.nmP ? '<div id="nml"></div>' : "") + (!back && S.face ? '<div class="fc"><img alt="وجهك" src="' + S.face + '"><div><b>هذه صورتك من هويّتك</b><span>يعرفك بها المطعم.</span><button type="button" id="adj">اضبطها بيدي</button></div></div>' : ""), [ back ? [ "واضحة، التالي", read ] : S.face ? [ "واضحة، التالي", next ] : [ "ضع وجهي بيدي", face ], [ "أعد التصوير", () => $("#cam").click(), "s" ] ]);
- if ($("#adj")) $("#adj").onclick = face;
+ paint("<h1>هل الصورة واضحة؟</h1><p>" + (back ? "تأكّد أنّ الأسطر الثلاثة في الأسفل تُقرأ كلّها." : "تأكّد أنّ اسمك ورقمك ووجهك واضحة.") + "</p>" + (dim ? '<div class="n w">الصورة مظلمة. صوّر في ضوءٍ أقوى.</div>' : blur ? '<div class="n w" id="blr">الصورة تبدو غير واضحة. ثبّت يدك وأعد التصوير.</div>' : "") + (back || S.face ? "" : '<div class="n w">لم يجد هاتفك صورتك في البطاقة. تأكّد أنّ هذه الجهة التي فيها صورتك واسمك، وإلّا فأعد التصوير.</div>') + '<div class="pic has"><img alt="" src="' + o.url + '"></div>' + (!back && S.nmP ? '<div id="nml"></div>' : ""), [ [ "واضحة، التالي", back ? afterBack : next ], [ "أعد التصوير", () => $("#cam").click(), "s" ] ]);
  nameLine();
 }
 
@@ -314,32 +330,120 @@ function next() {
  boot().catch(() => {});
 }
 
-function face() {
- S.step = 0;
- const src = S.front.c, Z = S.crop || (S.crop = {
-  z: 2.6,
-  x: src.width * .26,
-  y: src.height * .6
- });
- paint('<h1>ضع وجهك داخل الدائرة</h1><p>حرّك الصورة بإصبعك وكبّرها. هذه صورتك التي يعرفك بها المطعم.</p><div id="cr"><canvas width="480" height="480"></canvas></div><div class="z"><button type="button" id="zm" aria-label="تصغير">−</button><input type="range" id="zr" min="1" max="14" step=".05" aria-label="التكبير"><button type="button" id="zp" aria-label="تكبير">+</button></div>', [ [ "هذا وجهي، التالي", () => {
-  S.face = cut(480).toDataURL("image/jpeg", .86);
-  if (!S.fc) {
-   const Z = S.crop;
-   S.fc = {
-    x: Z.x,
-    y: Z.y,
-    s: base / Z.z / 1.9
-   };
-   nameRead(src);
+function afterBack() {
+ read();
+ S.me ? waitRead(confirmStep) : selfie();
+}
+
+const FACE = '<svg class="fg" viewBox="0 0 120 120" fill="none"><circle cx="60" cy="60" r="56" fill="#E6EBF2" stroke="#4169E1" stroke-width="2.5"/><path d="M24 102c3-19 18-27 36-27s33 8 36 27a56 56 0 0 1-72 0z" fill="#9FB0D3"/><ellipse cx="60" cy="50" rx="19" ry="23" fill="#C9D3E6"/></svg>';
+
+let K = null;
+
+const camOff = () => {
+ if (K) {
+  K.stop();
+  K = null;
+ }
+};
+
+function selfie(err, file) {
+ camOff();
+ S.step = 2;
+ paint("<h1>" + (FO ? "صوّر وجهك" : "والآن صوّر وجهك") + "</h1><p>بهذه الصورة يعرفك المطعم والليدر. يلتقطها هاتفك وحده ويجعل خلفيّتها مثل صور بقيّة الكباتن.</p>" + (err ? '<div class="n r">' + esc(err) + "</div>" : "") + FACE + "<ul>" + tip("اخلع الخوذة والنظّارة الشمسيّة والكمامة") + tip("واجه الضوء، ولا تجعله خلفك") + tip("انظر إلى الكاميرا مباشرةً ورأسك مستقيم، وابتسم") + "</ul>", [ [ "افتح الكاميرا", () => file ? $("#self").click() : live() ] ].concat(S.me ? [ [ "أبقِ صورتي السابقة", mine, "s" ] ] : FO ? [] : [ [ "رجوع", () => look("back"), "s" ] ]));
+ IDFACE.boot().catch(() => {});
+}
+
+function live() {
+ camOff();
+ S.step = 2;
+ const R = 305;
+ paint('<h1 class="c" id="sy" aria-live="polite">تُفتح الكاميرا…</h1><div id="lv"><video playsinline muted autoplay></video><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48.6" stroke="#DCE4FB"/><circle id="rg" style="opacity:0" cx="50" cy="50" r="48.6" stroke="#0B8F58" stroke-linecap="round" stroke-dasharray="' + R + '" stroke-dashoffset="' + R + '"/></svg></div><p class="c">تُلتقط وحدها حين يصير كلّ شيءٍ مضبوطاً.</p>', [ [ "التقط الآن", () => {
+  if (K) K.shoot();
+ }, "", "sh" ], [ "رجوع", () => selfie(), "s" ] ]);
+ const b = $("#sh"), me = K = IDPIC.start($("#lv video"), (w, t, p) => {
+  const e = $("#sy");
+  if (e && e.textContent !== t) e.textContent = t;
+  const g = $("#rg");
+  if (g) {
+   g.setAttribute("stroke-dashoffset", R * (1 - p));
+   g.style.opacity = p > .02 ? 1 : 0;
   }
-  next();
- } ], [ "أعد تصوير البطاقة", () => {
-  S.crop = null;
-  shot("front");
- }, "s" ] ]);
- const box = $("#cr"), cv = box.firstChild, base = Math.min(src.width, src.height), zr = $("#zr");
+ });
+ b.style.visibility = "hidden";
+ setTimeout(() => {
+  b.style.visibility = "";
+ }, 7e3);
+ setTimeout(() => {
+  b.textContent = "صوّر بكاميرا الهاتف";
+  b.onclick = () => selfie("إن لم تنجح هنا فصوّر بكاميرا الهاتف، ووجهك مستقيمٌ نحوها.", true);
+ }, 25e3);
+ me.done.then(c => {
+  if (K !== me) return;
+  K = null;
+  dress(c);
+ }, e => {
+  if (K !== me) return;
+  K = null;
+  selfie(e && e.name === "NotAllowedError" ? "لم يُسمح للتطبيق بالكاميرا. اضغط «افتح الكاميرا» لتصوّر بكاميرا الهاتف." : "لم تعمل الكاميرا هنا. اضغط «افتح الكاميرا» لتصوّر بكاميرا الهاتف.", true);
+ });
+}
+
+document.addEventListener("visibilitychange", () => {
+ if (K) document.hidden ? K.stop() : live();
+});
+
+$("#self").onchange = async e => {
+ const f = e.target.files && e.target.files[0];
+ e.target.value = "";
+ if (!f) return;
+ if (f.size > 25 * 1048576) return selfie("الصورة كبيرة جدّاً. صوّر بالكاميرا العاديّة.", true);
+ try {
+  const c = await load(f, 1800);
+  if (Math.min(c.width, c.height) < 480) return selfie("الصورة صغيرة جدّاً. صوّر بالكاميرا الأماميّة.", true);
+  S.file = true;
+  dress(c);
+ } catch (x) {
+  selfie("لم تُفتح الصورة. أعد التصوير.", true);
+ }
+};
+
+function dress(c, at) {
+ waitRead(async () => {
+  ocrOff();
+  paint('<div class="sp"></div><h1 class="c">نجهّز صورتك</h1><p class="c">لحظات قليلة.</p>', []);
+  let r = null;
+  try {
+   r = await IDPIC.make(c, 22e3, at);
+  } catch (e) {
+   console.warn("portrait:", e && e.message);
+  }
+  IDPIC.free();
+  if (!r) {
+   S.miss++;
+   return S.miss > 1 ? frame(c) : selfie("لم يظهر وجهك واضحاً. واجه الكاميرا وفي ضوءٍ جيّد، بلا خوذةٍ ولا نظّارة.", S.file);
+  }
+  if (!r.str && S.bent++ < 2) return selfie("وجهك غير مستقيم في الصورة. انظر إلى الكاميرا مباشرةً ولا تُمِل رأسك.", S.file);
+  S.me = r;
+  mine();
+ });
+}
+
+function mine() {
+ S.step = 2;
+ paint('<h1 class="c">هكذا يراك المطعم والليدر</h1><img class="me" alt="صورتك" src="' + S.me.big + '"><p class="c" style="margin-top:16px">هل وجهك واضح؟ إن لم تعجبك الصورة فأعدها.</p><div id="er"></div>', [ [ FO ? "أرسل صورتي" : "هذه صورتي، التالي", FO ? sendFace : confirmStep, FO ? "g" : "", "go" ], [ "أعد التصوير", () => S.file ? selfie("", true) : live(), "s" ] ]);
+}
+
+function frame(src) {
+ S.step = 2;
+ const base = Math.min(src.width, src.height), Z = {
+  z: 1.3,
+  x: src.width / 2,
+  y: src.height * .47
+ };
+ paint('<h1>ضع وجهك داخل الدائرة</h1><p>حرّك الصورة بإصبعك وكبّرها حتى يظهر رأسك وكتفاك.</p><div id="cr"><canvas width="480" height="480"></canvas></div><div class="z"><button type="button" id="zm" aria-label="تصغير">−</button><input type="range" id="zr" min="1" max="8" step=".05" aria-label="التكبير"><button type="button" id="zp" aria-label="تكبير">+</button></div>', [ [ "هذا وجهي، التالي", () => dress(src, IDPIC.box(Z, side())) ], [ "أعد التصوير", () => selfie("", S.file), "s" ] ]);
+ const box = $("#cr"), cv = box.firstChild, zr = $("#zr");
  const side = () => base / Z.z, fix = () => {
-  Z.z = Math.max(1, Math.min(14, Z.z));
+  Z.z = Math.max(1, Math.min(8, Z.z));
   const h = side() / 2;
   Z.x = Math.max(h, Math.min(src.width - h, Z.x));
   Z.y = Math.max(h, Math.min(src.height - h, Z.y));
@@ -394,8 +498,8 @@ function face() {
  draw();
 }
 
-function cut(n) {
- const Z = S.crop, src = S.front.c, s = Math.min(src.width, src.height) / Z.z, c = document.createElement("canvas");
+function cut(src, Z, n) {
+ const s = Math.min(src.width, src.height) / Z.z, c = document.createElement("canvas");
  c.width = c.height = n;
  const g = c.getContext("2d");
  g.imageSmoothingQuality = "high";
@@ -410,36 +514,55 @@ const boot = () => eng || (eng = Promise.resolve(S.nmP).then(libs).then(() => ID
  throw e;
 }));
 
-async function read() {
- S.step = 1;
- S.r = null;
- let done = false;
- S.rd = "hand";
- const go = () => {
-  if (done) return;
-  done = true;
-  clearTimeout(tm);
-  S.typedName = undefined;
-  confirmStep();
- };
- paint('<div class="sp"></div><h1 class="c">يقرأ هاتفك معلوماتك من البطاقة</h1><p class="c">القراءة على هاتفك نفسه، وقد تأخذ نصف دقيقة أوّل مرّة.</p>', [ [ "اكتبه بيدي", go, "s" ] ]);
- const tm = setTimeout(() => {
-  S.rd = "slow";
-  go();
- }, 45e3);
+const ocrOff = () => {
  try {
-  await boot();
-  const o = await IDOCR.read(S.back.c, S.back.c.width, S.back.c.height, {
-   ms: 26e3
-  });
-  if (!done) {
-   S.r = o.r;
-   S.rd = (o.r && o.r.ok ? "ok" : o.r ? "guess" : "none") + ":" + o.n + ":" + Math.round(o.ms / 1e3);
+  if (window.IDOCR) IDOCR.stop();
+ } catch (e) {}
+ eng = null;
+};
+
+function read() {
+ S.r = null;
+ S.rd = "hand";
+ if (S.rend) ocrOff();
+ const o = S.back;
+ let end;
+ S.rp = new Promise(k => {
+  end = k;
+ });
+ const fin = () => {
+  if (S.rend === fin) S.rend = null;
+  clearTimeout(tm);
+  end();
+ };
+ S.rend = fin;
+ const tm = setTimeout(() => {
+  if (S.rend === fin) S.rd = "slow";
+  fin();
+ }, 45e3);
+ (async () => {
+  try {
+   await boot();
+   const q = await IDOCR.read(o.c, o.c.width, o.c.height, {
+    ms: 26e3
+   });
+   if (S.rend === fin) {
+    S.r = q.r;
+    S.rd = (q.r && q.r.ok ? "ok" : q.r ? "guess" : "none") + ":" + q.n + ":" + Math.round(q.ms / 1e3);
+   }
+  } catch (e) {
+   if (S.rend === fin) S.rd = "err:" + String(e && e.message || e).replace(/[^a-zA-Z ]/g, "").trim().slice(0, 24);
   }
- } catch (e) {
-  if (!done) S.rd = "err:" + String(e && e.message || e).replace(/[^a-zA-Z ]/g, "").trim().slice(0, 24);
- }
- go();
+  fin();
+ })();
+}
+
+function waitRead(go) {
+ if (!S.rend) return go();
+ paint('<div class="sp"></div><h1 class="c">يقرأ هاتفك معلوماتك من البطاقة</h1><p class="c">القراءة على هاتفك نفسه، وقد تأخذ نصف دقيقة أوّل مرّة.</p>', [ [ "اكتبه بيدي", () => {
+  if (S.rend) S.rend();
+ }, "s" ] ]);
+ S.rp.then(() => go());
 }
 
 const grp = s => String(s || "").replace(/(\d{4})(?=\d)/g, "$1 "), dmy = s => /^\d{4}-\d\d-\d\d$/.test(s || "") ? s.split("-").reverse().join("/") : "";
@@ -455,13 +578,12 @@ const nameOk = v => {
 };
 
 function confirmStep(err) {
- S.step = 2;
+ S.step = 3;
+ if (typeof err !== "string") err = "";
  const r = S.r, ok = !!(r && r.ok), old = ok && r.exp && r.exp < (new Date).toISOString().slice(0, 10), nr = S.nm && S.nm.full || "", whole = !!(S.nm && S.nm.whole);
- try {
-  if (window.IDOCR) IDOCR.stop();
-  eng = null;
- } catch (e) {}
- paint("<h1>راجع معلوماتك ثمّ " + (REG ? "سجّل" : "أرسل") + "</h1><p>" + (ok && whole ? "قرأها هاتفك من البطاقة. صحّح اسمك إن كان فيه حرفٌ خطأ." : "أكمل ما لم يستطع هاتفك قراءته، كما هو في البطاقة.") + "</p>" + '<label class="f" for="nm">الاسم الثلاثيّ كما في البطاقة</label>' + (S.strip ? '<div class="strip"><img alt="اسمك في البطاقة" src="' + S.strip + '"></div>' : '<div class="pic has"><img alt="" src="' + S.front.url + '"></div>') + '<input class="in tx" id="nm" style="margin-top:8px" autocomplete="off" maxlength="60" placeholder="اسمك واسم أبيك وجدّك" value="' + esc(S.typedName !== undefined ? S.typedName : nr) + '">' + '<label class="f" for="nid">الرقم الوطنيّ</label><input class="in" id="nid" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="0000 0000 0000" value="' + esc(grp(S.typed || r && r.nid || "")) + '"' + (ok ? " readonly" : "") + ">" + (ok ? '<div class="n g">تاريخ الميلاد: ' + dmy(r.dob) + (MALE[r.sex] ? " · " + MALE[r.sex] : "") + (r.exp ? "<br>البطاقة صالحة حتى: " + dmy(r.exp) : "") + "</div>" : r && r.nid ? '<div class="n w">هذا الرقم تخمينٌ من الصورة. قارنه رقماً رقماً بالبطاقة.</div>' : '<div class="n w">لم يستطع هاتفك التأكّد من الرقم. اكتبه من وجه البطاقة: 12 رقماً.</div>') + (REG && P.shift ? '<div class="n g">شفتك: ' + esc(P.shift) + "</div>" : "") + (old ? '<div class="n w">بطاقتك منتهية الصلاحيّة. نقبلها الآن، وجدّدها حين تستطيع.</div>' : "") + '<label class="ck"><input type="checkbox" id="ok"><span>هذه هويّتي أنا، وأوافق أن تحفظها الشركة في سجلّي وأن ' + (REG ? "يكون اسمي وصورتي في التطبيق منها." : "يكون وجهي منها صورتي في التطبيق.") + '</span></label><div id="er">' + (err ? '<div class="n r">' + esc(err) + "</div>" : "") + "</div>", [ [ REG ? "تسجيل حسابي" : "إرسال هويّتي", send, "g", "go" ], [ ok ? "أعد تصوير الظهر" : "أعد تصوير الظهر ليُقرأ وحده", () => shot("back"), "s" ] ]);
+ ocrOff();
+ paint("<h1>راجع معلوماتك ثمّ " + (REG ? "سجّل" : "أرسل") + "</h1><p>" + (ok && whole ? "قرأها هاتفك من البطاقة. صحّح اسمك إن كان فيه حرفٌ خطأ." : "أكمل ما لم يستطع هاتفك قراءته، كما هو في البطاقة.") + "</p>" + '<div class="fc"><img alt="صورتك" src="' + S.me.small + '"><div><b>صورتك في التطبيق</b><span>يعرفك بها المطعم والليدر.</span><button type="button" id="re">أعد تصويرها</button></div></div>' + '<label class="f" for="nm">الاسم الثلاثيّ كما في البطاقة</label>' + (S.strip ? '<div class="strip"><img alt="اسمك في البطاقة" src="' + S.strip + '"></div>' : '<div class="pic has"><img alt="" src="' + S.front.url + '"></div>') + '<input class="in tx" id="nm" style="margin-top:8px" autocomplete="off" maxlength="60" placeholder="اسمك واسم أبيك وجدّك" value="' + esc(S.typedName !== undefined ? S.typedName : nr) + '">' + '<label class="f" for="nid">الرقم الوطنيّ</label><input class="in" id="nid" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="0000 0000 0000" value="' + esc(grp(S.typed || r && r.nid || "")) + '"' + (ok ? " readonly" : "") + ">" + (ok ? '<div class="n g">تاريخ الميلاد: ' + dmy(r.dob) + (MALE[r.sex] ? " · " + MALE[r.sex] : "") + (r.exp ? "<br>البطاقة صالحة حتى: " + dmy(r.exp) : "") + "</div>" : r && r.nid ? '<div class="n w">هذا الرقم تخمينٌ من الصورة. قارنه رقماً رقماً بالبطاقة.</div>' : '<div class="n w">لم يستطع هاتفك التأكّد من الرقم. اكتبه من وجه البطاقة: 12 رقماً.</div>') + (REG && P.shift ? '<div class="n g">شفتك: ' + esc(P.shift) + "</div>" : "") + (old ? '<div class="n w">بطاقتك منتهية الصلاحيّة. نقبلها الآن، وجدّدها حين تستطيع.</div>' : "") + '<label class="ck"><input type="checkbox" id="ok"><span>هذه هويّتي وصورتي أنا، وأوافق أن تحفظهما الشركة في سجلّي وأن تظهر صورتي واسمي للمطاعم والليدرز في التطبيق.</span></label><div id="er">' + (err ? '<div class="n r">' + esc(err) + "</div>" : "") + "</div>", [ [ REG ? "تسجيل حسابي" : "إرسال هويّتي", send, "g", "go" ], [ ok ? "أعد تصوير الظهر" : "أعد تصوير الظهر ليُقرأ وحده", () => shot("back"), "s" ] ]);
+ $("#re").onclick = () => selfie("", S.file);
  $("#nm").oninput = () => {
   S.typedName = $("#nm").value;
  };
@@ -473,35 +595,7 @@ function confirmStep(err) {
  };
 }
 
-async function send() {
- const er = m => {
-  $("#er").innerHTML = '<div class="n r">' + esc(m) + "</div>";
-  $("#er").scrollIntoView({
-   block: "center",
-   behavior: "smooth"
-  });
- }, r = S.r, ok = !!(r && r.ok), nid = MRZ.nid(ok ? r.nid : $("#nid").value), nm = nameOk($("#nm").value), GO = REG ? "تسجيل حسابي" : "إرسال هويّتي";
- if (!nm) return er("اكتب اسمك الثلاثيّ بالعربيّة كما في البطاقة: اسمك واسم أبيك وجدّك.");
- if (!nid) return er("الرقم الوطنيّ 12 رقماً. راجعه من وجه البطاقة.");
- if (!$("#ok").checked) return er("أشّر على الموافقة أوّلاً.");
- if (!P) return er("افتح هذه الصفحة من تطبيق الكابتن.");
- const b = $("#go");
- b.disabled = true;
- b.textContent = REG ? "جارٍ تسجيلك…" : "جارٍ الإرسال…";
- $("#x").disabled = true;
- const body = {
-  action: "send",
-  consent: true,
-  nid: nid,
-  l1: ok ? r.l1 : "",
-  l2: ok ? r.l2 : "",
-  front: S.front.url,
-  back: S.back.url,
-  face: S.face,
-  nm: nm,
-  nr: S.nm && S.nm.full || "",
-  rd: (S.rd || "") + "|" + (!S.nm ? "x" : (S.nm.whole ? S.nm.sure ? "sure" : "whole" : "part") + ":" + (S.nm.p || 0) + ":" + Math.round((S.nm.ms || 0) / 1e3))
- };
+async function post(body, nm) {
  let j = null, stop = "";
  for (let i = 0; i < 2 && !j && !stop; i++) {
   try {
@@ -529,6 +623,72 @@ async function send() {
    if (e && e.user) stop = e.user;
   }
  }
+ return [ j, stop ];
+}
+
+async function sendFace() {
+ const b = $("#go"), er = m => {
+  $("#er").innerHTML = '<div class="n r">' + esc(m) + "</div>";
+ };
+ if (!P) return er("افتح هذه الصفحة من تطبيق الكابتن.");
+ b.disabled = true;
+ b.textContent = "جارٍ الإرسال…";
+ $("#x").disabled = true;
+ const [j] = await post({
+  action: "face",
+  me: S.me.big,
+  mes: S.me.small,
+  mbg: S.me.bg
+ });
+ $("#x").disabled = false;
+ b.disabled = false;
+ b.textContent = "أرسل صورتي";
+ if (!j) return er("انقطع الاتّصال ولم تصل صورتك. تأكّد من الإنترنت وأعد المحاولة.");
+ if (!j.success) return er(j.msg || "تعذّر الإرسال. أعد المحاولة.");
+ S.sent = true;
+ $("#x").style.display = "none";
+ try {
+  P.done(j.st || {
+   s: "sent",
+   f: 1
+  });
+ } catch (e) {}
+ paint('<div class="done">' + TICK + '</div><h1 class="c">وصلت صورتك</h1><p class="c">' + (j.live ? "صارت صورتك في التطبيق. يعرفك بها المطعم والليدر من الآن." : "تراجعها الإدارة مع هويّتك مرّةً واحدة، ثمّ تظهر في التطبيق.") + "</p>", [ [ "تمّ", () => P.close(), "g" ] ]);
+}
+
+async function send() {
+ const er = m => {
+  $("#er").innerHTML = '<div class="n r">' + esc(m) + "</div>";
+  $("#er").scrollIntoView({
+   block: "center",
+   behavior: "smooth"
+  });
+ }, r = S.r, ok = !!(r && r.ok), nid = MRZ.nid(ok ? r.nid : $("#nid").value), nm = nameOk($("#nm").value), GO = REG ? "تسجيل حسابي" : "إرسال هويّتي";
+ if (!nm) return er("اكتب اسمك الثلاثيّ بالعربيّة كما في البطاقة: اسمك واسم أبيك وجدّك.");
+ if (!nid) return er("الرقم الوطنيّ 12 رقماً. راجعه من وجه البطاقة.");
+ if (!$("#ok").checked) return er("أشّر على الموافقة أوّلاً.");
+ if (!P) return er("افتح هذه الصفحة من تطبيق الكابتن.");
+ const b = $("#go");
+ b.disabled = true;
+ b.textContent = REG ? "جارٍ تسجيلك…" : "جارٍ الإرسال…";
+ $("#x").disabled = true;
+ const body = {
+  action: "send",
+  consent: true,
+  nid: nid,
+  l1: ok ? r.l1 : "",
+  l2: ok ? r.l2 : "",
+  front: S.front.url,
+  back: S.back.url,
+  face: S.face || "",
+  me: S.me.big,
+  mes: S.me.small,
+  mbg: S.me.bg,
+  nm: nm,
+  nr: S.nm && S.nm.full || "",
+  rd: (S.rd || "") + "|" + (!S.nm ? "x" : (S.nm.whole ? S.nm.sure ? "sure" : "whole" : "part") + ":" + (S.nm.p || 0) + ":" + Math.round((S.nm.ms || 0) / 1e3))
+ };
+ const [j, stop] = await post(body, nm);
  $("#x").disabled = false;
  b.disabled = false;
  b.textContent = GO;
@@ -536,6 +696,7 @@ async function send() {
  if (!j) return er("انقطع الاتّصال ولم تصل هويّتك. تأكّد من الإنترنت واضغط «" + GO + "» مرّةً أخرى.");
  if (!j.success) {
   if (j.code === "front" || j.code === "back") return shot(j.code, j.msg);
+  if (j.code === "me") return selfie(j.msg, S.file);
   return er(j.msg || "تعذّر الإرسال. أعد المحاولة.");
  }
  S.sent = true;
@@ -551,13 +712,18 @@ async function send() {
 
 $("#x").onclick = () => {
  if (!P) return;
+ if (FO) {
+  camOff();
+  return P.close();
+ }
  if (!S.sent && S.front && !confirm(REG ? "لم يكتمل تسجيلك بعد. هل تخرج؟" : "لم تُرسل هويّتك بعد. هل تخرج؟")) return;
+ camOff();
  P.close();
 };
 
 if (P && P.later) $("#x").textContent = "لاحقاً";
 
-shot("front", P ? "" : "افتح هذه الصفحة من تطبيق الكابتن.");
+FO ? selfie(P.why || "") : shot("front", P ? "" : "افتح هذه الصفحة من تطبيق الكابتن.");
 </script>
 </body>
 </html>

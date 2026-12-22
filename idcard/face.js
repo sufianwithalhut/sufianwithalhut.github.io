@@ -32,9 +32,9 @@
     var c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, W, H);
     var d = g.getImageData(0, 0, W, H).data, o = new Uint8Array(W * H); for (var i = 0, j = 0; i < o.length; i++, j += 4) o[i] = (2 * d[j] + 7 * d[j + 1] + d[j + 2]) / 10; c.width = 1; return o;
   }
-  function scan(run, px, W, H) {
+  function scan(run, px, W, H, lo, hi) {
     var m = Math.min(W, H), dets = [], s, r, c, q;
-    for (s = Math.max(28, m * .08); s <= m * .7; s *= 1.1) { var st = Math.max(1, s * .1 | 0), of = (s / 2 + 1) | 0; for (r = of; r <= H - of; r += st) for (c = of; c <= W - of; c += st) { q = run(r, c, s, px, W); if (q > 0) dets.push([r, c, s, q]); } }
+    for (s = Math.max(28, m * (lo || .08)); s <= m * (hi || .7); s *= 1.1) { var st = Math.max(1, s * .1 | 0), of = (s / 2 + 1) | 0; for (r = of; r <= H - of; r += st) for (c = of; c <= W - of; c += st) { q = run(r, c, s, px, W); if (q > 0) dets.push([r, c, s, q]); } }
     dets.sort(function (a, b) { return b[3] - a[3]; }); var used = [], out = [];
     dets.forEach(function (a, i) {
       if (used[i]) return; var R = 0, C = 0, Z = 0, Q = 0, n = 0;
@@ -56,5 +56,11 @@
       return best;
     });
   }
-  window.IDFACE = { boot: boot, find: find, turned: turned };
+  /* [V35.189] للكاميرا الحيّة: وجوهٌ قائمة على لوحةٍ صغيرة، الأوضح × الأكبر أوّلاً. بضع أجزاءٍ من المئة من الثانية */
+  function live(cv) {
+    return boot().then(function (run) { var g = cv.getContext("2d", { willReadFrequently: true }), W = cv.width, H = cv.height, d = g.getImageData(0, 0, W, H).data, px = new Uint8Array(W * H);
+      for (var i = 0, j = 0; i < px.length; i++, j += 4) px[i] = (2 * d[j] + 7 * d[j + 1] + d[j + 2]) / 10;
+      return { px: px, faces: scan(run, px, W, H, .16, .95).filter(function (f) { return f.q >= 12; }).sort(function (a, b) { return b.q * b.s - a.q * a.s; }) }; });
+  }
+  window.IDFACE = { boot: boot, find: find, turned: turned, live: live };
 })();

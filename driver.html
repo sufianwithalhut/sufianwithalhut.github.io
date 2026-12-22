@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.54-IdReg";
+const CURRENT_APP_VERSION = "32.55-Face";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -812,7 +812,7 @@ window.__SND = {
     <div id="regBox" class="dn">
       <div class="divider">تسجيل كابتن جديد</div>
       
-      <p id="rIdNote" style="margin:0 0 14px;font-size:.9rem;font-weight:700;line-height:1.8;color:var(--ink2);text-align:right">اكتب كلمة مرورك واختر شفتك، ثمّ صوّر هويّتك الوطنيّة. يأخذ هاتفك اسمك وبقيّة معلوماتك منها.</p>
+      <p id="rIdNote" style="margin:0 0 14px;font-size:.9rem;font-weight:700;line-height:1.8;color:var(--ink2);text-align:right">اكتب كلمة مرورك واختر شفتك، ثمّ صوّر هويّتك الوطنيّة ووجهك. يأخذ هاتفك اسمك وبقيّة معلوماتك من الهويّة.</p>
       <div id="rNameBox" class="dn">
       <label class="lbl">الاسم الثلاثي</label>
       <input type="text" id="rName" maxlength="60" class="inp-clay" placeholder="أحمد محمد علي" autocomplete="off">
@@ -3908,11 +3908,18 @@ const ID_CARD_I = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" s
 function idNeed_() {
  if (!drv || !drv.phone || !_id.cfg || !(location.protocol === "https:" || location.hostname === "localhost")) return null;
  const p = idPlan(_id.cfg, nP(drv.phone) || drv.phone, srvNow()), s = _id.st && _id.st.s;
- if (!p.on || !p.ask || s === "ok" || s === "sent") return null;
+ if (!p.on || !p.ask) return null;
+ if (s === "ok" || s === "sent") return _id.st.f ? null : {
+  face: true,
+  must: false,
+  left: 0,
+  why: ""
+ };
  return {
   must: p.must,
   left: p.left,
-  why: s === "bad" ? String(_id.st.w || "") : ""
+  why: s === "bad" ? String(_id.st.w || "") : "",
+  face: s === "bad" && _id.st.o === "face"
  };
 }
 
@@ -3972,12 +3979,13 @@ function idCard_() {
    const k = idNeed_();
    if (k) idOpen_({
     must: false,
-    why: k.why
+    why: k.why,
+    face: k.face
    });
   };
  }
  const c = n.must || n.why ? "var(--bad-dp)" : "var(--royal)";
- el.innerHTML = '<span style="color:' + c + ';display:flex">' + ID_CARD_I + '</span><span style="flex:1;line-height:1.55"><b style="display:block;font-size:.98rem">' + (n.why ? "أعد تصوير هويّتك" : "صوّر هويّتك الوطنيّة") + '</b><span style="font-size:.84rem;font-weight:600;color:' + (n.must || n.why ? c : "var(--muted)") + '">' + esc(n.why || (n.must ? "لا تستطيع النزول قبل تصويرها. دقيقةٌ واحدة." : n.left <= 1 ? "اليوم آخر موعد. دقيقةٌ واحدة." : "دقيقةٌ واحدة، وبقي لك " + (n.left === 2 ? "يومان" : n.left + " أيّام") + ".")) + '</span></span><span style="color:var(--royal);font-weight:800;font-size:.9rem">ابدأ</span>';
+ el.innerHTML = '<span style="color:' + c + ';display:flex">' + ID_CARD_I + '</span><span style="flex:1;line-height:1.55"><b style="display:block;font-size:.98rem">' + (n.face ? n.why ? "أعد تصوير وجهك" : "صوّر وجهك" : n.why ? "أعد تصوير هويّتك" : "صوّر هويّتك الوطنيّة ووجهك") + '</b><span style="font-size:.84rem;font-weight:600;color:' + (n.must || n.why ? c : "var(--muted)") + '">' + esc(n.why || (n.face ? "صورةٌ واضحة يعرفك بها المطعم والليدر. نصف دقيقة." : n.must ? "لا تستطيع النزول قبل تصويرها. دقيقةٌ واحدة." : n.left <= 1 ? "اليوم آخر موعد. دقيقةٌ واحدة." : "دقيقةٌ واحدة، وبقي لك " + (n.left === 2 ? "يومان" : n.left + " أيّام") + ".")) + '</span></span><span style="color:var(--royal);font-weight:800;font-size:.9rem">ابدأ</span>';
 }
 
 const _idReg = {
@@ -4090,9 +4098,12 @@ function idOpen_(o) {
  ov.style.cssText = "position:fixed;inset:0;z-index:30000;background:#fff";
  f.style.cssText = "width:100%;height:100%;border:0;display:block";
  f.title = "هويّتك الوطنيّة";
+ f.allow = "camera";
  f.src = "idcard/idcard.html?v=" + encodeURIComponent(CURRENT_APP_VERSION);
  window.__id = {
   later: !o.must && !o.reg,
+  face: !!o.face,
+  why: o.face && o.why || "",
   wait: !!o.wait,
   reg: !!o.reg,
   shift: o.reg && o.reg.slot || "",
@@ -4149,7 +4160,7 @@ function idOpen_(o) {
      t.checked = true;
      window.toggleOnline();
     }
-   } else if (o.must && !sent) toast("صوّر هويّتك الوطنيّة أوّلاً لتستطيع النزول", "warn");
+   } else if (o.must && !sent) toast(o.face ? "صوّر وجهك أوّلاً لتستطيع النزول" : "صوّر هويّتك الوطنيّة أوّلاً لتستطيع النزول", "warn");
   }
  };
  ov.appendChild(f);
@@ -4198,8 +4209,15 @@ function idWaitPaint_() {
  const s = _id.st && _id.st.s;
  el.classList.remove("dn");
  const line = (h, t, c) => '<b style="display:block;font-size:1rem;margin-bottom:3px' + (c ? ";color:" + c : "") + '">' + h + '</b><span style="font-size:.88rem;font-weight:600;color:var(--ink2);line-height:1.7">' + t + "</span>";
- if (s === "sent") el.innerHTML = line("وصلت هويّتك", "تراجعها الإدارة، ثمّ تفتح لك الحساب.", "var(--ok-dp)"); else if (s === "ok") el.innerHTML = line("وُثّقت هويّتك", "بقيت موافقة الإدارة على حسابك.", "var(--ok-dp)"); else {
-  el.innerHTML = line(s === "bad" ? "أعد تصوير هويّتك" : "خطوةٌ واحدة بقيت: صوّر هويّتك الوطنيّة", s === "bad" ? esc(_id.st.w || "") : "لا يُفتح الحساب قبلها. جهّز البطاقة، وتأخذ دقيقةً واحدة.", s === "bad" ? "var(--bad-dp)" : "") + '<button type="button" class="cta cta-1" style="margin-top:13px;padding:14px">' + (s === "bad" ? "إعادة التصوير" : "صوّر هويّتي") + "</button>";
+ const again = s === "bad" && _id.st.o === "face";
+ if ((s === "sent" || s === "ok") && !_id.st.f || again) {
+  el.innerHTML = line(again ? "أعد تصوير وجهك" : "وصلت هويّتك، وبقي أن تصوّر وجهك", again ? esc(_id.st.w || "") : "صورةٌ واضحة يعرفك بها المطعم والليدر. نصف دقيقة.", again ? "var(--bad-dp)" : "") + '<button type="button" class="cta cta-1" style="margin-top:13px;padding:14px">صوّر وجهك</button>';
+  el.querySelector("button").onclick = () => idOpen_({
+   wait: true,
+   face: true
+  });
+ } else if (s === "sent") el.innerHTML = line("وصلت هويّتك", "تراجعها الإدارة، ثمّ تفتح لك الحساب.", "var(--ok-dp)"); else if (s === "ok") el.innerHTML = line("وُثّقت هويّتك", "بقيت موافقة الإدارة على حسابك.", "var(--ok-dp)"); else {
+  el.innerHTML = line(s === "bad" ? "أعد تصوير هويّتك" : "خطوةٌ واحدة بقيت: صوّر هويّتك الوطنيّة ووجهك", s === "bad" ? esc(_id.st.w || "") : "لا يُفتح الحساب قبلها. جهّز البطاقة، وتأخذ دقيقةً واحدة.", s === "bad" ? "var(--bad-dp)" : "") + '<button type="button" class="cta cta-1" style="margin-top:13px;padding:14px">' + (s === "bad" ? "إعادة التصوير" : "صوّر هويّتي") + "</button>";
   el.querySelector("button").onclick = () => idOpen_({
    wait: true
   });
@@ -5771,7 +5789,7 @@ window.toggleOnline = async function() {
  }
  if (_tog && _tog.checked && drv) {
   const _in = idNeed_();
-  if (_in && !active.length && (_in.must || !idLater_())) {
+  if (_in && !(_in.face && !_in.why) && !active.length && (_in.must || !idLater_())) {
    _tog.checked = false;
    track("id_gate", {
     reason: _in.must ? "must" : "ask"
@@ -5779,6 +5797,7 @@ window.toggleOnline = async function() {
    idOpen_({
     must: _in.must,
     why: _in.why,
+    face: _in.face,
     go: true
    });
    return;
