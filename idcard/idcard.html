@@ -51,6 +51,8 @@ label.f{display:block;font-weight:800;font-size:.92rem;margin:16px 0 6px}
 .fc{display:flex;align-items:center;gap:14px;margin-top:16px;padding:13px;border:1.5px solid var(--line);border-radius:16px}
 .fc img{width:92px;height:92px;border-radius:50%;flex:none;background:var(--bg2)}
 .fc b{display:block;font-size:1rem;font-weight:800}.fc span{display:block;font-size:.86rem;font-weight:600;color:var(--mut)}
+.in.tx{direction:rtl;letter-spacing:0;font-size:1.15rem}.strip{margin-top:6px;border-radius:12px;overflow:hidden;background:#0E1729}.strip img{display:block;width:100%}
+.nl{margin-top:12px;font-size:.95rem;font-weight:700;color:var(--ink2)}.nl b{color:var(--ink);font-weight:800}
 .fc button{border:0;background:none;color:var(--royal);font-weight:800;font-size:.9rem;padding:8px 0;min-height:40px}
 @media (prefers-reduced-motion:reduce){.sp{animation-duration:3s}}
 </style>
@@ -61,8 +63,8 @@ label.f{display:block;font-weight:800;font-size:.92rem;margin:16px 0 6px}
 <main id="m"></main>
 <footer id="ft"></footer>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
-<script src="mrz.js"></script>
-<script src="face.js"></script>
+<script src="mrz.js?v=35185"></script>
+<script src="face.js?v=35185"></script>
 <script>
 "use strict";
 
@@ -84,10 +86,17 @@ const S = {
  back: null,
  face: null,
  r: null,
- bw: null,
  crop: null,
- sent: false
-};
+ sent: false,
+ nm: null,
+ nmP: null,
+ strip: ""
+}, REG = !!(P && P.reg);
+
+if (REG) {
+ document.title = "تسجيل كابتن جديد";
+ $("header b").textContent = "تسجيل كابتن جديد";
+}
 
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="#0B8F58" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
@@ -199,6 +208,7 @@ $("#cam").onchange = async e => {
     q: sharp(u)
    };
    if (S.auto) S.face = cut(480).toDataURL("image/jpeg", .86);
+   nameRead(u);
   } else S[k] = {
    c: c,
    url: shrink(c, 1600, .82, 11e5),
@@ -214,6 +224,7 @@ async function pull(c) {
  S.face = null;
  S.auto = false;
  S.crop = null;
+ S.fc = null;
  try {
   const f = await Promise.race([ IDFACE.find(c), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 9e3)) ]);
   if (f) {
@@ -223,18 +234,79 @@ async function pull(c) {
     x: f.x,
     y: f.y
    };
+   S.fc = {
+    x: f.x,
+    y: f.y,
+    s: f.s
+   };
    S.auto = true;
   }
  } catch (e) {}
  return c;
 }
 
+const LIB = {}, js = s => LIB[s] || (LIB[s] = new Promise((ok, no) => {
+ const e = document.createElement("script");
+ e.src = s;
+ e.onload = ok;
+ e.onerror = () => {
+  delete LIB[s];
+  e.remove();
+  no(new Error("load"));
+ };
+ document.head.appendChild(e);
+}));
+
+const libs = () => js("tesseract.min.js").then(() => js("ocr.js?v=35185")).then(() => js("name.js?v=35185"));
+
+function nameRead(c) {
+ S.nm = null;
+ S.typedName = undefined;
+ S.strip = "";
+ const f = S.fc, id = S.nmId = (S.nmId || 0) + 1;
+ if (!f) {
+  S.nmP = null;
+  return;
+ }
+ const x = Math.max(0, f.x + .5 * f.s), y = Math.max(0, f.y - 1.35 * f.s), w = Math.min(c.width - x, 3.4 * f.s), h = Math.min(c.height - y, 1.6 * f.s), d = document.createElement("canvas");
+ d.width = Math.min(900, Math.round(w));
+ d.height = Math.round(h * d.width / w);
+ d.getContext("2d").drawImage(c, x, y, w, h, 0, 0, d.width, d.height);
+ S.strip = d.toDataURL("image/jpeg", .8);
+ d.width = 1;
+ S.nmP = libs().then(() => IDNAME.read(c, f, {
+  ms: 16e3
+ })).catch(() => null).then(r => {
+  try {
+   if (window.IDNAME && id === S.nmId) IDNAME.stop();
+  } catch (e) {}
+  if (id !== S.nmId) return;
+  S.nm = r || {
+   full: "",
+   whole: false
+  };
+  nameLine();
+  const n = $("#nm");
+  if (n && !n.value && S.typedName === undefined) n.value = S.nm.full;
+ });
+}
+
+function nameLine() {
+ const e = $("#nml");
+ if (!e) return;
+ const r = S.nm;
+ if (r && !r.whole && $("#blr")) $("#blr").remove();
+ e.className = r && !r.whole ? "n w" : "nl";
+ e.innerHTML = !r ? "يقرأ هاتفك اسمك…" : r.whole ? "اسمك في البطاقة: <b>" + esc(r.full) + "</b>" : "لم تتّضح كتابة الاسم في الصورة. أعد التصوير من قريب ليُقرأ وحده، أو تابع واكتبه بيدك.";
+}
+
 function look(k) {
  const back = k === "back", o = S[k], dim = o.q.l < 55, blur = o.q.v < 18;
  S.step = back ? 1 : 0;
  S.cur = k;
- paint("<h1>هل الصورة واضحة؟</h1><p>" + (back ? "تأكّد أنّ الأسطر الثلاثة في الأسفل تُقرأ كلّها." : "تأكّد أنّ اسمك ورقمك ووجهك واضحة.") + "</p>" + (dim ? '<div class="n w">الصورة مظلمة. صوّر في ضوءٍ أقوى.</div>' : blur ? '<div class="n w">الصورة تبدو غير واضحة. ثبّت يدك وأعد التصوير.</div>' : "") + (back || S.face ? "" : '<div class="n w">لم يجد هاتفك وجهك في الصورة. إن كانت هذه الجهة التي فيها صورتك فتابع وضع وجهك بيدك، وإلّا فأعد التصوير.</div>') + '<div class="pic has"><img alt="" src="' + o.url + '"></div>' + (!back && S.face ? '<div class="fc"><img alt="وجهك" src="' + S.face + '"><div><b>هذه صورتك من هويّتك</b><span>يعرفك بها المطعم.</span><button type="button" id="adj">اضبطها بيدي</button></div></div>' : ""), [ back ? [ "واضحة، التالي", read ] : S.face ? [ "واضحة، التالي", next ] : [ "ضع وجهي بيدي", face ], [ "أعد التصوير", () => $("#cam").click(), "s" ] ]);
+ paint("<h1>هل الصورة واضحة؟</h1><p>" + (back ? "تأكّد أنّ الأسطر الثلاثة في الأسفل تُقرأ كلّها." : "تأكّد أنّ اسمك ورقمك ووجهك واضحة.") + "</p>" + (dim ? '<div class="n w">الصورة مظلمة. صوّر في ضوءٍ أقوى.</div>' : blur ? '<div class="n w" id="blr">الصورة تبدو غير واضحة. ثبّت يدك وأعد التصوير.</div>' : "") + (back || S.face ? "" : '<div class="n w">لم يجد هاتفك وجهك في الصورة. إن كانت هذه الجهة التي فيها صورتك فتابع وضع وجهك بيدك، وإلّا فأعد التصوير.</div>') + '<div class="pic has"><img alt="" src="' + o.url + '"></div>' + (!back && S.nmP ? '<div id="nml"></div>' : "") + (!back && S.face ? '<div class="fc"><img alt="وجهك" src="' + S.face + '"><div><b>هذه صورتك من هويّتك</b><span>يعرفك بها المطعم.</span><button type="button" id="adj">اضبطها بيدي</button></div></div>' : ""), [ back ? [ "واضحة، التالي", read ] : S.face ? [ "واضحة، التالي", next ] : [ "ضع وجهي بيدي", face ], [ "أعد التصوير", () => $("#cam").click(), "s" ] ]);
  if ($("#adj")) $("#adj").onclick = face;
+ nameLine();
 }
 
 function next() {
@@ -251,6 +323,15 @@ function face() {
  });
  paint('<h1>ضع وجهك داخل الدائرة</h1><p>حرّك الصورة بإصبعك وكبّرها. هذه صورتك التي يعرفك بها المطعم.</p><div id="cr"><canvas width="480" height="480"></canvas></div><div class="z"><button type="button" id="zm" aria-label="تصغير">−</button><input type="range" id="zr" min="1" max="14" step=".05" aria-label="التكبير"><button type="button" id="zp" aria-label="تكبير">+</button></div>', [ [ "هذا وجهي، التالي", () => {
   S.face = cut(480).toDataURL("image/jpeg", .86);
+  if (!S.fc) {
+   const Z = S.crop;
+   S.fc = {
+    x: Z.x,
+    y: Z.y,
+    s: base / Z.z / 1.9
+   };
+   nameRead(src);
+  }
   next();
  } ], [ "أعد تصوير البطاقة", () => {
   S.crop = null;
@@ -322,17 +403,9 @@ function cut(n) {
  return c;
 }
 
-const js = s => new Promise((ok, no) => {
- const e = document.createElement("script");
- e.src = s;
- e.onload = ok;
- e.onerror = () => no(new Error("load"));
- document.head.appendChild(e);
-});
-
 let eng = null;
 
-const boot = () => eng || (eng = js("tesseract.min.js").then(() => js("ocr.js")).then(() => IDOCR.boot()).catch(e => {
+const boot = () => eng || (eng = Promise.resolve(S.nmP).then(libs).then(() => IDOCR.boot()).catch(e => {
  eng = null;
  throw e;
 }));
@@ -341,34 +414,57 @@ async function read() {
  S.step = 1;
  S.r = null;
  let done = false;
+ S.rd = "hand";
  const go = () => {
   if (done) return;
   done = true;
   clearTimeout(tm);
+  S.typedName = undefined;
   confirmStep();
  };
- paint('<div class="sp"></div><h1 class="c">يقرأ هاتفك الرقم من البطاقة</h1><p class="c">القراءة على هاتفك نفسه، وقد تأخذ نصف دقيقة أوّل مرّة.</p>', [ [ "اكتبه بيدي", go, "s" ] ]);
- const tm = setTimeout(go, 45e3);
+ paint('<div class="sp"></div><h1 class="c">يقرأ هاتفك معلوماتك من البطاقة</h1><p class="c">القراءة على هاتفك نفسه، وقد تأخذ نصف دقيقة أوّل مرّة.</p>', [ [ "اكتبه بيدي", go, "s" ] ]);
+ const tm = setTimeout(() => {
+  S.rd = "slow";
+  go();
+ }, 45e3);
  try {
   await boot();
   const o = await IDOCR.read(S.back.c, S.back.c.width, S.back.c.height, {
    ms: 26e3
   });
-  if (!done) S.r = o.r;
- } catch (e) {}
+  if (!done) {
+   S.r = o.r;
+   S.rd = (o.r && o.r.ok ? "ok" : o.r ? "guess" : "none") + ":" + o.n + ":" + Math.round(o.ms / 1e3);
+  }
+ } catch (e) {
+  if (!done) S.rd = "err:" + String(e && e.message || e).replace(/[^a-zA-Z ]/g, "").trim().slice(0, 24);
+ }
  go();
 }
 
 const grp = s => String(s || "").replace(/(\d{4})(?=\d)/g, "$1 "), dmy = s => /^\d{4}-\d\d-\d\d$/.test(s || "") ? s.split("-").reverse().join("/") : "";
 
+const MALE = {
+ M: "ذكر",
+ F: "أنثى"
+}, words = v => v.split(" ").filter(x => x.length > 1).length;
+
+const nameOk = v => {
+ v = String(v || "").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[^\u0621-\u064A\u067E\u0686\u0695\u0698\u06A4\u06A9\u06AF\u06B5\u06C6\u06CC\u06CE\u06D5 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+ return words(v) >= 3 ? v : "";
+};
+
 function confirmStep(err) {
  S.step = 2;
- const r = S.r, ok = !!(r && r.ok), old = ok && r.exp && r.exp < (new Date).toISOString().slice(0, 10);
+ const r = S.r, ok = !!(r && r.ok), old = ok && r.exp && r.exp < (new Date).toISOString().slice(0, 10), nr = S.nm && S.nm.full || "", whole = !!(S.nm && S.nm.whole);
  try {
   if (window.IDOCR) IDOCR.stop();
   eng = null;
  } catch (e) {}
- paint("<h1>راجع ثمّ أرسل</h1><p>" + (ok ? "قرأ هاتفك الرقم وتطابق مع أرقام التحقّق في البطاقة." : "لم يستطع هاتفك التأكّد من الرقم. اكتبه كما هو في وجه البطاقة: 12 رقماً.") + "</p>" + '<div class="pic has"><img alt="" src="' + S.front.url + '"></div>' + '<label class="f" for="nid">الرقم الوطنيّ</label><input class="in" id="nid" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="0000 0000 0000" value="' + esc(grp(S.typed || r && r.nid || "")) + '"' + (ok ? " readonly" : "") + ">" + (ok ? '<div class="n g">تاريخ الميلاد: ' + dmy(r.dob) + (r.exp ? " · صالحة حتى: " + dmy(r.exp) : "") + "</div>" : r && r.nid ? '<div class="n w">هذا الرقم تخمينٌ من الصورة. قارنه رقماً رقماً بالبطاقة.</div>' : "") + (old ? '<div class="n w">بطاقتك منتهية الصلاحيّة. نقبلها الآن، وجدّدها حين تستطيع.</div>' : "") + '<label class="ck"><input type="checkbox" id="ok"><span>هذه هويّتي أنا، وأوافق أن تحفظها الشركة في سجلّي وأن يكون وجهي منها صورتي في التطبيق.</span></label><div id="er">' + (err ? '<div class="n r">' + esc(err) + "</div>" : "") + "</div>", [ [ "إرسال هويّتي", send, "g", "go" ], [ ok ? "أعد تصوير الظهر" : "أعد تصوير الظهر ليُقرأ وحده", () => shot("back"), "s" ] ]);
+ paint("<h1>راجع معلوماتك ثمّ " + (REG ? "سجّل" : "أرسل") + "</h1><p>" + (ok && whole ? "قرأها هاتفك من البطاقة. صحّح اسمك إن كان فيه حرفٌ خطأ." : "أكمل ما لم يستطع هاتفك قراءته، كما هو في البطاقة.") + "</p>" + '<label class="f" for="nm">الاسم الثلاثيّ كما في البطاقة</label>' + (S.strip ? '<div class="strip"><img alt="اسمك في البطاقة" src="' + S.strip + '"></div>' : '<div class="pic has"><img alt="" src="' + S.front.url + '"></div>') + '<input class="in tx" id="nm" style="margin-top:8px" autocomplete="off" maxlength="60" placeholder="اسمك واسم أبيك وجدّك" value="' + esc(S.typedName !== undefined ? S.typedName : nr) + '">' + '<label class="f" for="nid">الرقم الوطنيّ</label><input class="in" id="nid" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="0000 0000 0000" value="' + esc(grp(S.typed || r && r.nid || "")) + '"' + (ok ? " readonly" : "") + ">" + (ok ? '<div class="n g">تاريخ الميلاد: ' + dmy(r.dob) + (MALE[r.sex] ? " · " + MALE[r.sex] : "") + (r.exp ? "<br>البطاقة صالحة حتى: " + dmy(r.exp) : "") + "</div>" : r && r.nid ? '<div class="n w">هذا الرقم تخمينٌ من الصورة. قارنه رقماً رقماً بالبطاقة.</div>' : '<div class="n w">لم يستطع هاتفك التأكّد من الرقم. اكتبه من وجه البطاقة: 12 رقماً.</div>') + (REG && P.shift ? '<div class="n g">شفتك: ' + esc(P.shift) + "</div>" : "") + (old ? '<div class="n w">بطاقتك منتهية الصلاحيّة. نقبلها الآن، وجدّدها حين تستطيع.</div>' : "") + '<label class="ck"><input type="checkbox" id="ok"><span>هذه هويّتي أنا، وأوافق أن تحفظها الشركة في سجلّي وأن ' + (REG ? "يكون اسمي وصورتي في التطبيق منها." : "يكون وجهي منها صورتي في التطبيق.") + '</span></label><div id="er">' + (err ? '<div class="n r">' + esc(err) + "</div>" : "") + "</div>", [ [ REG ? "تسجيل حسابي" : "إرسال هويّتي", send, "g", "go" ], [ ok ? "أعد تصوير الظهر" : "أعد تصوير الظهر ليُقرأ وحده", () => shot("back"), "s" ] ]);
+ $("#nm").oninput = () => {
+  S.typedName = $("#nm").value;
+ };
  const n = $("#nid");
  if (!ok) n.oninput = () => {
   const v = n.value.replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g, "").slice(0, 12);
@@ -384,13 +480,14 @@ async function send() {
    block: "center",
    behavior: "smooth"
   });
- }, r = S.r, ok = !!(r && r.ok), nid = MRZ.nid(ok ? r.nid : $("#nid").value);
+ }, r = S.r, ok = !!(r && r.ok), nid = MRZ.nid(ok ? r.nid : $("#nid").value), nm = nameOk($("#nm").value), GO = REG ? "تسجيل حسابي" : "إرسال هويّتي";
+ if (!nm) return er("اكتب اسمك الثلاثيّ بالعربيّة كما في البطاقة: اسمك واسم أبيك وجدّك.");
  if (!nid) return er("الرقم الوطنيّ 12 رقماً. راجعه من وجه البطاقة.");
  if (!$("#ok").checked) return er("أشّر على الموافقة أوّلاً.");
  if (!P) return er("افتح هذه الصفحة من تطبيق الكابتن.");
  const b = $("#go");
  b.disabled = true;
- b.textContent = "جارٍ الإرسال…";
+ b.textContent = REG ? "جارٍ تسجيلك…" : "جارٍ الإرسال…";
  $("#x").disabled = true;
  const body = {
   action: "send",
@@ -400,12 +497,15 @@ async function send() {
   l2: ok ? r.l2 : "",
   front: S.front.url,
   back: S.back.url,
-  face: S.face
+  face: S.face,
+  nm: nm,
+  nr: S.nm && S.nm.full || "",
+  rd: (S.rd || "") + "|" + (!S.nm ? "x" : (S.nm.whole ? S.nm.sure ? "sure" : "whole" : "part") + ":" + (S.nm.p || 0) + ":" + Math.round((S.nm.ms || 0) / 1e3))
  };
- let j = null;
- for (let i = 0; i < 2 && !j; i++) {
+ let j = null, stop = "";
+ for (let i = 0; i < 2 && !j && !stop; i++) {
   try {
-   const c = await P.ctx(), ct = new AbortController, tm = setTimeout(() => ct.abort(), 7e4);
+   const c = await P.ctx(nm), ct = new AbortController, tm = setTimeout(() => ct.abort(), 7e4);
    try {
     const q = await fetch(API, {
      method: "POST",
@@ -416,7 +516,8 @@ async function send() {
       Authorization: "Bearer " + c.token
      } : {}),
      body: JSON.stringify(c.idt ? Object.assign({
-      idt: c.idt
+      idt: c.idt,
+      sh: c.sh || ""
      }, body) : body)
     });
     j = await q.json();
@@ -425,12 +526,14 @@ async function send() {
    }
   } catch (e) {
    j = null;
+   if (e && e.user) stop = e.user;
   }
  }
  $("#x").disabled = false;
  b.disabled = false;
- b.textContent = "إرسال هويّتي";
- if (!j) return er("انقطع الاتّصال ولم تصل هويّتك. تأكّد من الإنترنت واضغط «إرسال هويّتي» مرّةً أخرى.");
+ b.textContent = GO;
+ if (stop) return er(stop);
+ if (!j) return er("انقطع الاتّصال ولم تصل هويّتك. تأكّد من الإنترنت واضغط «" + GO + "» مرّةً أخرى.");
  if (!j.success) {
   if (j.code === "front" || j.code === "back") return shot(j.code, j.msg);
   return er(j.msg || "تعذّر الإرسال. أعد المحاولة.");
@@ -443,12 +546,12 @@ async function send() {
    s: "sent"
   });
  } catch (e) {}
- paint('<div class="done">' + TICK + '</div><h1 class="c">وصلت هويّتك</h1><p class="c">تراجعها الإدارة وتصلك النتيجة في التطبيق. ' + (P.wait ? "إن كانت مطابقةً فُتح لك حسابك." : "تستطيع العمل الآن، لا تنتظر المراجعة.") + "</p>", [ [ "تمّ", () => P.close(), "g" ] ]);
+ paint('<div class="done">' + TICK + '</div><h1 class="c">' + (REG ? "وصل طلبك" : "وصلت هويّتك") + '</h1><p class="c">تراجعها الإدارة وتصلك النتيجة في التطبيق. ' + (P.wait ? "إن كانت مطابقةً فُتح لك حسابك." : "تستطيع العمل الآن، لا تنتظر المراجعة.") + "</p>", [ [ "تمّ", () => P.close(), "g" ] ]);
 }
 
 $("#x").onclick = () => {
  if (!P) return;
- if (!S.sent && S.front && !confirm("لم تُرسل هويّتك بعد. هل تخرج؟")) return;
+ if (!S.sent && S.front && !confirm(REG ? "لم يكتمل تسجيلك بعد. هل تخرج؟" : "لم تُرسل هويّتك بعد. هل تخرج؟")) return;
  P.close();
 };
 

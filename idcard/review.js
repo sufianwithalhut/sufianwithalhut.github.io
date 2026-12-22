@@ -46,7 +46,9 @@
       if (a && a < 18) h += '<div class="idr-m r">عمره في البطاقة ' + a + " سنة، أقلّ من 18.</div>";
       h += '<p class="idr-t">الرقم الوطنيّ</p><div class="idr-n">' + esc(String(d.nid).replace(/(\d{4})(?=\d)/g, "$1 ")) + "</div>"
         + '<div class="idr-m ' + (typed ? 'w">كتبه الكابتن بيده. قارنه رقماً رقماً بالبطاقة.' : 'g">قرأه الهاتف من البطاقة وتطابق مع أرقام التحقّق فيها.') + "</div>"
-        + '<div class="idr-k">الاسم المسجّل عندنا: <b>' + esc(d.name || "بلا اسم") + "</b>" + (d.dob ? "<br>تاريخ الميلاد: <b>" + dmy(d.dob) + "</b>" : "") + (d.exp ? "<br>صالحة حتى: <b>" + dmy(d.exp) + "</b>" + (d.exp < today ? " (منتهية)" : "") : "") + "</div>"
+        + '<div class="idr-k">' + (d.nm ? "الاسم في البطاقة: <b>" + esc(d.nm) + "</b><br>" : "") + "الاسم المسجّل عندنا: <b>" + esc(d.name || "بلا اسم") + "</b>" + (d.sex ? "<br>الجنس: <b>" + (d.sex === "F" ? "أنثى" : "ذكر") + "</b>" : "") + (d.card ? '<br>رقم البطاقة: <b dir="ltr">' + esc(d.card) + "</b>" : "") + (d.dob ? "<br>تاريخ الميلاد: <b>" + dmy(d.dob) + "</b>" : "") + (d.exp ? "<br>صالحة حتى: <b>" + dmy(d.exp) + "</b>" + (d.exp < today ? " (منتهية)" : "") : "") + "</div>"
+        + (d.nmHow === "edit" ? '<div class="idr-m w">عدّل اسمه بيده. قرأ الهاتف: «' + esc(d.nr) + "». قارنه بالبطاقة.</div>" : d.nmHow === "typed" ? '<div class="idr-m w">كتب اسمه بيده. قارنه بالبطاقة.</div>' : "")
+        + (d.nm && !d.nmSame ? '<div class="idr-m w">اسمه المسجّل عندنا يختلف عن البطاقة.</div>' : "")
         + '<div class="idr-f"><div><img alt="" src="' + pic(d.face) + '">وجهه من البطاقة</div>' + (old ? '<div><img alt="" src="' + old + '">' + (d.old ? "صورته السابقة" : "صورته الحاليّة") + "</div>" : "") + "</div>";
       if (st === "sent") h += (typed ? '<label class="idr-ck"><input type="checkbox" class="idr-t1"><span>قارنتُ الرقم بالبطاقة وهو مطابق</span></label>' : "")
         + '<div class="idr-a"><button type="button" class="ok"' + (typed || (d.dup && !o.admin) ? " disabled" : "") + ">" + (d.dup ? "انقل الهويّة إلى هذا الحساب" : "مطابقة، وثّق الهويّة") + '</button><button type="button" class="bad">أعد التصوير</button></div>';
