@@ -3137,6 +3137,71 @@ const _join = {
 
 let _joinCur = "d";
 
+let _idst = {}, _idOn = false, _idAt = 0;
+
+async function idLoad(force) {
+ if (!canDo("drvok") || !force && Date.now() - _idAt < 12e4) return;
+ _idAt = Date.now();
+ try {
+  const [c, s] = await Promise.all([ db.ref("system_settings/drv_id/on").once("value"), db.ref("driver_ids/st").once("value") ]);
+  _idOn = Number(c.val()) === 1;
+  _idst = s.val() || {};
+  joinPaint();
+ } catch (e) {
+  _idAt = 0;
+  console.warn("idLoad:", e && e.message);
+ }
+}
+
+async function idCall(body) {
+ const u = auth.currentUser;
+ if (!u) return {
+  success: false,
+  msg: "انتهت الجلسة. أعد الدخول."
+ };
+ const r = await fetch("https://europe-west1-sufyan-delivery.cloudfunctions.net/captainId", {
+  method: "POST",
+  headers: {
+   "Content-Type": "application/json",
+   "Authorization": "Bearer " + await u.getIdToken()
+  },
+  body: JSON.stringify(body)
+ });
+ return r.json();
+}
+
+window.idOpen = async function(p) {
+ try {
+  if (!window.IDREV) await new Promise((ok, no) => {
+   const e = document.createElement("script");
+   e.src = "idcard/review.js?v=35183";
+   e.onload = ok;
+   e.onerror = () => {
+    e.remove();
+    no(new Error("load"));
+   };
+   document.head.appendChild(e);
+  });
+ } catch (e) {
+  alert("تعذّر فتح المراجعة. أعد المحاولة.");
+  return;
+ }
+ IDREV.open({
+  phone: p,
+  name: (_join.d.map[p] || {}).n || "",
+  admin: false,
+  call: idCall,
+  done: (s, msg) => {
+   _idst[p] = {
+    s: s,
+    at: Date.now()
+   };
+   toast(esc(msg));
+   joinPaint();
+  }
+ });
+};
+
 const joinCan = () => [ "d", "r" ].filter(k => canDo(JOIN[k].perm));
 
 function joinSync() {
@@ -3229,8 +3294,8 @@ function joinPaint() {
   return;
  }
  l.innerHTML = all.slice(0, 40).map(p => {
-  const x = S.map[p] || {}, ago = joinAgo(x.at), no = k === "r" && joinNoLoc(x), bz = !!S.busy[p];
-  return '<div class="dok-r"><div class="dok-n">' + esc(x.n || "بلا اسم") + '</div><div class="dok-m"><span dir="ltr">0' + esc(p) + "</span>" + (ago ? " · سجّل " + ago : "") + (k === "d" ? (x.sh ? " · " + esc(x.sh) : "") + (drvLocs[p] ? '<br><span class="in">دخل التطبيق سابقاً قبل أن يُوافَق عليه</span>' : "") : (x.ar ? " · " + esc(x.ar) : "") + '<br>العمولة: <b class="cm">' + joinComm(x.cm) + "</b>" + (x.py ? " · " + esc(x.py) : "") + (Number(x.pl) > 0 ? "" : '<br><span class="in">لم يكتب قائمة أسعار التوصيل</span>') + (no ? '<br><span class="in">موقعه غير محدّد — تضبطه الإدارة أوّلاً</span>' : "")) + '</div><div class="dok-a"><button class="ok" ' + (bz || no ? "disabled" : "") + " onclick=\"joinGo('" + k + "','" + esc(p) + "')\">" + (bz ? "جارٍ الحفظ…" : "موافقة") + "</button>" + (k === "r" && !no ? '<a href="https://www.google.com/maps?q=' + Number(x.la) + "," + Number(x.ln) + '" target="_blank" rel="noopener">الموقع</a>' : "") + '<a href="tel:0' + esc(p) + '">اتّصال</a><button onclick="waOpen(\'' + esc(p) + "')\">واتساب</button></div></div>";
+  const x = S.map[p] || {}, ago = joinAgo(x.at), no = k === "r" && joinNoLoc(x), bz = !!S.busy[p], is = k === "d" ? (_idst[p] || {}).s || "" : "";
+  return '<div class="dok-r"><div class="dok-n">' + esc(x.n || "بلا اسم") + '</div><div class="dok-m"><span dir="ltr">0' + esc(p) + "</span>" + (ago ? " · سجّل " + ago : "") + (k === "d" ? (x.sh ? " · " + esc(x.sh) : "") + (drvLocs[p] ? '<br><span class="in">دخل التطبيق سابقاً قبل أن يُوافَق عليه</span>' : "") : (x.ar ? " · " + esc(x.ar) : "") + '<br>العمولة: <b class="cm">' + joinComm(x.cm) + "</b>" + (x.py ? " · " + esc(x.py) : "") + (Number(x.pl) > 0 ? "" : '<br><span class="in">لم يكتب قائمة أسعار التوصيل</span>') + (no ? '<br><span class="in">موقعه غير محدّد — تضبطه الإدارة أوّلاً</span>' : "")) + (k === "d" && (_idOn || is) ? '<br><span class="' + (is === "ok" ? "cm" : "in") + '">' + (is === "ok" ? "هويّته موثّقة" : is === "sent" ? "هويّته تنتظر مراجعتك" : is === "bad" ? "طُلب منه تصوير هويّته من جديد" : "لم يصوّر هويّته بعد") + "</span>" : "") + '</div><div class="dok-a">' + (is === "sent" ? '<button class="ok" onclick="idOpen(\'' + esc(p) + "')\">راجع هويّته</button>" : "") + (is === "sent" && _idOn ? "" : '<button class="ok" ' + (bz || no || k === "d" && _idOn && is !== "ok" ? "disabled" : "") + " onclick=\"joinGo('" + k + "','" + esc(p) + "')\">" + (bz ? "جارٍ الحفظ…" : "موافقة") + "</button>") + (k === "r" && !no ? '<a href="https://www.google.com/maps?q=' + Number(x.la) + "," + Number(x.ln) + '" target="_blank" rel="noopener">الموقع</a>' : "") + '<a href="tel:0' + esc(p) + '">اتّصال</a><button onclick="waOpen(\'' + esc(p) + "')\">واتساب</button></div></div>";
  }).join("") + (all.length > 40 ? '<div class="bc-none">و' + (all.length - 40) + " أقدم منهم — ابحث بالاسم أو الرقم</div>" : "");
 }
 
@@ -3250,6 +3315,7 @@ window.joinOpen = function() {
  if (q) q.value = "";
  document.getElementById("dokModal").classList.add("open");
  joinPaint();
+ idLoad(true);
 };
 
 window.joinClose = function() {

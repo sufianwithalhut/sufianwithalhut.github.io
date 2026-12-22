@@ -947,6 +947,8 @@ body{background:var(--base2);}
 .jn-a .ok{flex:1 1 100%;padding:10px;background:var(--jade);border-color:var(--jade);color:#fff}
 .jn-a .no{color:var(--rose)}
 .jn-a button:disabled{opacity:.55;cursor:default}
+.jn-a .id{flex:1 1 100%;border-color:var(--sky);color:var(--sky)}
+.jn-i .g{color:var(--jade);font-weight:900}
 .jn-more{display:block;width:100%;margin-top:14px;font:inherit;font-size:.8rem;font-weight:800;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--base);color:var(--sky);cursor:pointer}
 .jn-tip{font-size:.78rem;font-weight:700;color:var(--ink3);line-height:1.8;margin-bottom:12px}
 .jn-w{background:var(--base);border:1px solid var(--line);border-radius:16px;overflow:hidden;max-width:760px}
@@ -1579,6 +1581,7 @@ mark.as-hl{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px;}
         <button type="button" id="ePhBtn" onclick="document.getElementById('ePhFile').click()" style="padding:9px 13px;background:var(--sky);color:#fff;border:none;border-radius:12px;font-weight:800;cursor:pointer;font-family:'Cairo';white-space:nowrap">📷 تغيير</button>
         <input type="file" id="ePhFile" accept="image/*" style="display:none" onchange="ePickPhoto(this)">
       </div>
+      <div id="eIdRow" style="display:none;align-items:center;gap:12px;margin-bottom:13px;padding:10px 12px;background:var(--base2);border:1px solid var(--line2);border-radius:14px"></div>   
       <label class="el">المنطقة المفضلة</label>
       <input type="text" id="eDA" class="fc" style="margin-bottom:11px" placeholder="منطقة عمل الكابتن">
       <label class="el">حالة الحساب</label>
@@ -4837,6 +4840,13 @@ window.prefSave = function() {
 
 function doAct(cmd, type, id, el, raw, keepHold) {
  if (cmd === "PAUSE" && type === "RES" && !raw) return opHold(id, el);
+ if (cmd === "ACCEPT" && type === "DRV" && !raw && typeof idGuard === "function" && _jn.d.map[nP(id)]) {
+  if (el) el.disabled = true;
+  return idGuard(nP(id)).then(ok => {
+   if (el) el.disabled = false;
+   return ok ? doAct(cmd, type, id, el, true, keepHold) : false;
+  });
+ }
  const stM = {
   ACCEPT: "active",
   PAUSE: "inactive",
@@ -6287,6 +6297,9 @@ window.opEdit = function(type, phone) {
   document.getElementById("eST").value = entity[D.STATUS] || "active";
   document.getElementById("eSH").value = entity[D.SHIFT] || "10";
   ePaintPhoto(nP(phone));
+  try {
+   idRowPaint(nP(phone));
+  } catch (_) {}
   opMod("editMod");
  }
 };
@@ -12522,6 +12535,150 @@ const _jn = {
 
 let _jnTab = "", _jnAll = false, _jnAsked = 0;
 
+const ID_URL = "https://europe-west1-sufyan-delivery.cloudfunctions.net/captainId";
+
+let _idq = {}, _idst = {}, _idcf = null, _idAt = 0;
+
+async function idCall(body) {
+ const u = firebase.auth().currentUser;
+ if (!u) return {
+  success: false,
+  msg: "انتهت الجلسة. أعد الدخول."
+ };
+ const r = await fetch(ID_URL, {
+  method: "POST",
+  headers: {
+   "Content-Type": "application/json",
+   "Authorization": "Bearer " + await u.getIdToken()
+  },
+  body: JSON.stringify(body)
+ });
+ return r.json();
+}
+
+const idOn = () => Number(_idcf && _idcf.on) === 1, idS = p => _idst[p] && _idst[p].s || "";
+
+listen(() => db.ref("driver_ids/q"), s => {
+ _idq = s.val() || {};
+ Object.keys(_idq).forEach(p => {
+  _idst[p] = {
+   s: "sent",
+   at: _idq[p].at
+  };
+ });
+ joinBadge();
+ joinPaint();
+});
+
+async function idLoad(force) {
+ if (!force && _idAt && Date.now() - _idAt < 12e4) return;
+ _idAt = Date.now();
+ try {
+  const [c, st] = await Promise.all([ db.ref("system_settings/drv_id").once("value"), db.ref("driver_ids/st").once("value") ]);
+  _idcf = c.val() || {
+   on: 0
+  };
+  _idst = st.val() || {};
+  joinPaint();
+ } catch (e) {
+  _idAt = 0;
+  console.warn("idLoad:", e && e.message);
+ }
+}
+
+async function idGuard(p) {
+ try {
+  const c = (await db.ref("system_settings/drv_id/on").once("value")).val();
+  if (Number(c) !== 1) return true;
+  const s = ((await db.ref("driver_ids/st/" + p).once("value")).val() || {}).s;
+  if (s === "ok") return true;
+  if (s === "sent") {
+   toast("راجع هويّته أوّلاً ثمّ وافق عليه");
+   idOpen(p);
+  } else toast(s === "bad" ? "طُلب منه تصوير هويّته من جديد ولم يرسلها بعد" : "لم يصوّر هويّته بعد. يصوّرها من شاشة الانتظار في تطبيقه", "e");
+  return false;
+ } catch (e) {
+  toast("تعذّر فحص هويّته. أعد المحاولة", "e");
+  return false;
+ }
+}
+
+window.idOpen = async function(p) {
+ try {
+  if (!window.IDREV) await new Promise((ok, no) => {
+   const e = document.createElement("script");
+   e.src = "idcard/review.js?v=35183";
+   e.onload = ok;
+   e.onerror = () => {
+    e.remove();
+    no(new Error("load"));
+   };
+   document.head.appendChild(e);
+  });
+ } catch (e) {
+  return toast("تعذّر فتح المراجعة. أعد المحاولة", "e");
+ }
+ IDREV.open({
+  phone: p,
+  name: (_idq[p] || _jn.d.map[p] || joinItem("d", p) || {}).n || "",
+  admin: true,
+  call: idCall,
+  done: (s, msg, d) => {
+   _idst[p] = {
+    s: s,
+    at: Date.now()
+   };
+   delete _idq[p];
+   toast(esc(msg));
+   logAudit("driverId", msg + " (0" + p + ")");
+   if (d && d.photo) {
+    drvPhoto[p] = d.photo;
+    if (typeof _lastLocs !== "undefined" && _lastLocs && _lastLocs[p]) _lastLocs[p].photo = d.photo;
+   }
+   joinBadge();
+   joinPaint();
+   if (typeof ePh !== "undefined" && nP(ePh) === p) idRowPaint(p);
+  }
+ });
+};
+
+async function idRowPaint(p) {
+ const el = document.getElementById("eIdRow");
+ if (!el) return;
+ el.style.display = "none";
+ let s = null;
+ try {
+  s = (await db.ref("driver_ids/st/" + p).once("value")).val();
+ } catch (e) {
+  return;
+ }
+ if (nP(ePh) !== p) return;
+ const k = s && s.s, t = k === "ok" ? [ "موثّقة", "var(--jade)" ] : k === "sent" ? [ "تنتظر مراجعتك", "#a14b00" ] : k === "bad" ? [ "طُلب منه تصويرٌ جديد", "#a14b00" ] : [ "لم يصوّرها بعد", "var(--ink3)" ];
+ el.innerHTML = '<div style="flex:1;min-width:0;font-size:.82rem;font-weight:800;color:var(--ink)">الهويّة الوطنيّة<div style="font-size:.76rem;color:' + t[1] + '">' + t[0] + "</div></div>" + (k ? '<button type="button" onclick="idOpen(\'' + ej(p) + '\')" style="padding:9px 13px;background:var(--sky);color:#fff;border:none;border-radius:12px;font-weight:800;cursor:pointer;font-family:inherit">' + (k === "sent" ? "راجعها" : "عرض") + "</button>" : "");
+ el.style.display = "flex";
+}
+
+function idListHtml(q) {
+ const c = {
+  ok: 0,
+  sent: 0,
+  bad: 0
+ };
+ Object.values(_idst).forEach(x => {
+  if (x && c[x.s] != null) c[x.s]++;
+ });
+ let ks = Object.keys(_idq).filter(p => !_idq[p].new || _jn.d.map[p]);
+ const all = ks.length;
+ if (q.on) ks = ks.filter(p => asScore(q, [ _idq[p].n ], [ p ]) > 0);
+ ks.sort((a, b) => (_idq[b].new ? 1 : 0) - (_idq[a].new ? 1 : 0) || (Number(_idq[a].at) || 0) - (Number(_idq[b].at) || 0));
+ const sum = '<div class="jn-tip">' + (idOn() ? "" : "تسجيل الهويّة غير مفعّلٍ بعد. ") + "موثّقة: <b>" + c.ok + "</b> · تنتظر المراجعة: <b>" + all + "</b> · طُلب إعادة تصويرها: <b>" + c.bad + "</b></div>";
+ if (!ks.length) return sum + '<div class="empty-s"><div class="es-ic"><span class="material-symbols-rounded">id_card</span></div><div class="es-t">' + (q.on ? "لا أحد بهذا الاسم أو الرقم" : "لا هويّة تنتظر المراجعة") + "</div></div>";
+ return sum + '<div class="eg">' + ks.slice(0, 60).map(p => {
+  const x = _idq[p] || {}, ago = joinAgo(x.at);
+  return `<div class="jn-c"><div class="jn-n">${esc(x.n || "بلا اسم")}</div><div class="jn-p"><span dir="ltr">0${esc(p)}</span>${ago ? " · أرسلها " + ago : ""}</div>\n      <div class="jn-i">${x.new ? "كابتن جديد ينتظر الموافقة<br>" : ""}${x.how === "mrz" ? "قرأ الهاتف رقمها" : '<span class="w">كتب الرقم بيده</span>'}${x.dup ? '<br><span class="w">هويّته مسجّلةٌ لحسابٍ آخر</span>' : ""}</div>\n      <div class="jn-a"><button class="ok" onclick="idOpen('${ej(p)}')">راجع الهويّة</button></div></div>`;
+ }).join("") + "</div>";
+}
+
 const joinOn = () => {
  const p = document.getElementById("pg-joins");
  return !!p && p.classList.contains("on");
@@ -12539,7 +12696,8 @@ const joinOn = () => {
 
 function joinBadge() {
  const w = Date.now() - 7 * 864e5;
- const n = [ "d", "r" ].reduce((a, k) => a + Object.keys(_jn[k].map).filter(p => Number(_jn[k].map[p].at) > w).length, 0);
+ let n = [ "d", "r" ].reduce((a, k) => a + Object.keys(_jn[k].map).filter(p => Number(_jn[k].map[p].at) > w).length, 0);
+ n += Object.values(_idq).filter(x => !x.new).length;
  const b = document.getElementById("nbJoin");
  if (b) {
   b.textContent = n;
@@ -12573,6 +12731,7 @@ function joinComm(c) {
 }
 
 function joinStart() {
+ idLoad();
  if (!_jnTab) _jnTab = Object.keys(_jn.r.map).length ? "r" : "d";
  _jnAll = false;
  joinPaint();
@@ -12593,10 +12752,14 @@ window.joinTab = function(k) {
 function joinPaint() {
  if (!joinOn()) return;
  const bar = document.getElementById("jnBar"), box = document.getElementById("jnBox"), k = _jnTab || "d";
- bar.innerHTML = [ "d", "r" ].map(x => `<button class="fp${x === k ? " on" : ""}" onclick="joinTab('${x}')">${JN[x].lbl} <span class="fc">${Object.keys(_jn[x].map).length}</span></button>`).join("") + `<button class="fp${k === "w" ? " on" : ""}" onclick="joinTab('w')">من يوافق من الليدرز</button>`;
+ bar.innerHTML = [ "d", "r" ].map(x => `<button class="fp${x === k ? " on" : ""}" onclick="joinTab('${x}')">${JN[x].lbl} <span class="fc">${Object.keys(_jn[x].map).length}</span></button>`).join("") + `<button class="fp${k === "i" ? " on" : ""}" onclick="joinTab('i')">الهويّات <span class="fc">${Object.keys(_idq).length}</span></button>` + `<button class="fp${k === "w" ? " on" : ""}" onclick="joinTab('w')">من يوافق من الليدرز</button>`;
  document.getElementById("jnSrchW").style.display = k === "w" ? "none" : "";
  if (k === "w") {
   box.innerHTML = joinWhoHtml();
+  return;
+ }
+ if (k === "i") {
+  box.innerHTML = idListHtml(asQ(document.getElementById("jnQ").value || ""));
   return;
  }
  const J = JN[k], S = _jn[k], q = asQ(document.getElementById("jnQ").value || "");
@@ -12618,8 +12781,10 @@ window.joinAll = function() {
 
 function joinCard(k, p, x) {
  const ago = joinAgo(x.at), bz = _jnBusy[k + p], no = k === "r" && !(Number(x.la) && Number(x.ln)), pj = ej(p), L = [];
+ const is = k === "d" ? idS(p) : "", need = k === "d" && idOn() && is !== "ok";
  if (k === "d") {
   if (x.sh) L.push("الشفت: <b>" + esc(x.sh) + "</b>");
+  if (idOn() || is) L.push(is === "ok" ? '<span class="g">هويّته موثّقة</span>' : is === "sent" ? '<span class="w">هويّته تنتظر مراجعتك</span>' : is === "bad" ? '<span class="w">طُلب منه تصوير هويّته من جديد</span>' : '<span class="w">لم يصوّر هويّته بعد</span>');
  } else {
   const loc = no ? "" : '<a href="https://www.google.com/maps?q=' + Number(x.la) + "," + Number(x.ln) + '" target="_blank" rel="noopener">موقعه على الخريطة</a>';
   if (x.ar || loc) L.push((x.ar ? "المنطقة: <b>" + esc(x.ar) + "</b>" : "") + (x.ar && loc ? " · " : "") + loc);
@@ -12627,7 +12792,7 @@ function joinCard(k, p, x) {
   L.push(Number(x.pl) > 0 ? "قائمة أسعاره: <b>" + Number(x.pl) + "</b> " + (Number(x.pl) <= 10 && Number(x.pl) > 2 ? "مناطق" : "منطقة") : '<span class="w">لم يكتب قائمة أسعار التوصيل</span>');
   if (no) L.push('<span class="w">موقعه غير محدّد — بلا موقع لا تُوزَّع طلباته، اضبطه من «تعديل»</span>');
  }
- return `<div class="jn-c">\n    <div class="jn-n">${esc(x.n || "بلا اسم")}</div>\n    <div class="jn-p"><span dir="ltr">0${esc(p)}</span>${ago ? " · سجّل " + ago : ""}</div>\n    ${L.length ? '<div class="jn-i">' + L.join("<br>") + "</div>" : ""}\n    <div class="jn-a"><button class="ok" ${bz ? "disabled" : ""} onclick="joinDo('${k}','${pj}','ACCEPT')">${bz ? "جارٍ الحفظ…" : "موافقة"}</button>\n      <button ${bz ? "disabled" : ""} onclick="joinEdit('${k}','${pj}')">تعديل</button><a href="tel:0${esc(p)}">اتّصال</a>\n      <button class="no" ${bz ? "disabled" : ""} onclick="joinDo('${k}','${pj}','DEL')">رفض</button></div>\n  </div>`;
+ return `<div class="jn-c">\n    <div class="jn-n">${esc(x.n || "بلا اسم")}</div>\n    <div class="jn-p"><span dir="ltr">0${esc(p)}</span>${ago ? " · سجّل " + ago : ""}</div>\n    ${L.length ? '<div class="jn-i">' + L.join("<br>") + "</div>" : ""}\n    <div class="jn-a">${is === "sent" || is === "ok" ? `<button class="id" onclick="idOpen('${pj}')">${is === "sent" ? "راجع هويّته" : "عرض هويّته"}</button>` : ""}<button class="ok" ${bz || need ? "disabled" : ""} onclick="joinDo('${k}','${pj}','ACCEPT')">${bz ? "جارٍ الحفظ…" : "موافقة"}</button>\n      <button ${bz ? "disabled" : ""} onclick="joinEdit('${k}','${pj}')">تعديل</button><a href="tel:0${esc(p)}">اتّصال</a>\n      <button class="no" ${bz ? "disabled" : ""} onclick="joinDo('${k}','${pj}','DEL')">رفض</button></div>\n  </div>`;
 }
 
 const joinItem = (k, p) => ((k === "r" ? gD && gD.restaurants : gD && gD.drivers) || []).find(i => nP(i[2]) === nP(p));

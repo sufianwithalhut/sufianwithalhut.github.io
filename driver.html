@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.52-OcAlert";
+const CURRENT_APP_VERSION = "32.53-IdCard";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -836,6 +836,8 @@ window.__SND = {
     <p style="color:var(--muted);font-weight:800;font-size:.88rem;line-height:1.7;margin-bottom:20px;">
       حسابك مسجّل وقيد المراجعة.<br>سيُفتح تلقائياً فور موافقة الإدارة.</p>
     <p id="waitTxt" style="color:var(--royal-dp);font-weight:800;font-size:.82rem;margin-bottom:20px;">جاري الاستعلام التلقائي...</p>
+    
+    <div id="waitId" class="dn" style="margin:0 0 16px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--bg2);text-align:right"></div>
     <button class="btn-clay bc-soft" onclick="checkWait(true)" style="font-size:.92rem;padding:14px;">تحديث يدوي</button>
   </div>
 </div>
@@ -3730,6 +3732,7 @@ function doAuth() {
    localStorage.setItem("suf_pending", phone);
    sessionStorage.setItem("suf_pend_pass", encPass_(rp));
    showWait();
+   setTimeout(() => checkWait(false), 900);
   }).catch(() => {
    loading(false);
    alert("ضعف في الاتصال.");
@@ -3781,6 +3784,7 @@ function onLogin(d, phone, pass) {
   localStorage.setItem("suf_pending", phone);
   sessionStorage.setItem("suf_pend_pass", encPass_(pass));
   showWait();
+  idTicket_(d);
  } else if (d.success === false) {
   alert("🛑 السيرفر رفض الطلب: " + (d.msg || "") + "\n\nتأكد أن السكربت المنشور يحمل نفس التوكن الجديد.");
  } else if (d.status === "not_found") {
@@ -3836,6 +3840,226 @@ document.addEventListener("visibilitychange", () => {
  } else if (document.hidden) _waitStop();
 });
 
+const ID_CF = "https://europe-west1-sufyan-delivery.cloudfunctions.net/captainId";
+
+function idPlan(cfg, phone, now) {
+ cfg = cfg || {};
+ if (cfg.test && cfg.test[phone]) return {
+  on: true,
+  ask: true,
+  must: Number(cfg.test[phone]) === 2,
+  left: 0
+ };
+ if (Number(cfg.on) !== 1) return {
+  on: false
+ };
+ const t0 = Date.parse(String(cfg.start || "") + "T01:00:00Z");
+ if (!(t0 > 0)) return {
+  on: false
+ };
+ const days = Math.min(60, Math.max(1, Math.floor(Number(cfg.days)) || 10)), grace = Math.min(14, Math.max(0, cfg.grace == null ? 2 : Math.floor(Number(cfg.grace)) || 0));
+ let h = 0;
+ for (const c of String(phone)) h = h * 31 + c.charCodeAt(0) >>> 0;
+ const from = t0 + h % days * 864e5, end = from + grace * 864e5;
+ return {
+  on: true,
+  ask: now >= from,
+  must: now >= end,
+  left: now >= from ? Math.max(0, Math.ceil((end - now) / 864e5)) : -1,
+  from: from
+ };
+}
+
+const _id = {
+ cfg: null,
+ st: null,
+ at: 0,
+ idt: "",
+ busy: false
+};
+
+const ID_CARD_I = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8" cy="11" r="2"/><path d="M5 16c.5-1.8 1.6-2.6 3-2.6s2.5.8 3 2.6M14 10h4.5M14 14h4.5"/></svg>';
+
+function idNeed_() {
+ if (!drv || !drv.phone || !_id.cfg || !(location.protocol === "https:" || location.hostname === "localhost")) return null;
+ const p = idPlan(_id.cfg, nP(drv.phone) || drv.phone, srvNow()), s = _id.st && _id.st.s;
+ if (!p.on || !p.ask || s === "ok" || s === "sent") return null;
+ return {
+  must: p.must,
+  left: p.left,
+  why: s === "bad" ? String(_id.st.w || "") : ""
+ };
+}
+
+const idDay_ = () => new Date(srvNow() - 36e5).toISOString().slice(0, 10);
+
+function idLater_() {
+ try {
+  return localStorage.getItem("suf_id_later") === String(drv && drv.phone) + "|" + idDay_();
+ } catch (_) {
+  return false;
+ }
+}
+
+async function idLoad_() {
+ if (!drv || !drv.phone || _id.busy || _id.at && Date.now() - _id.at < 6 * 36e5) return;
+ if (!auth.currentUser) {
+  if (!_id.re) {
+   _id.re = 1;
+   setTimeout(idLoad_, 3e4);
+  }
+  return;
+ }
+ _id.busy = true;
+ try {
+  const ph = nP(drv.phone) || drv.phone, c = (await withTimeout(get(ref(db, "system_settings/drv_id")), NET_TIMEOUT_MS, "id_cfg")).val() || {
+   on: 0
+  };
+  if (idPlan(c, ph, srvNow()).ask) _id.st = (await withTimeout(get(ref(db, "driver_ids/st/" + ph)), NET_TIMEOUT_MS, "id_st")).val();
+  _id.cfg = c;
+  _id.at = Date.now();
+ } catch (_) {} finally {
+  _id.busy = false;
+ }
+ idCard_();
+}
+
+document.addEventListener("visibilitychange", () => {
+ if (!document.hidden && _id.at) idLoad_();
+});
+
+function idCard_() {
+ const n = idNeed_();
+ let el = document.getElementById("idAsk");
+ if (!n) {
+  if (el) el.remove();
+  return;
+ }
+ if (!el) {
+  el = document.createElement("button");
+  el.type = "button";
+  el.id = "idAsk";
+  const h = document.querySelector("#dash .hero");
+  if (!h) return;
+  h.insertAdjacentElement("afterend", el);
+  el.style.cssText = "display:flex;align-items:center;gap:13px;width:calc(100% - 32px);margin:14px 16px 0;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:#fff;color:var(--ink);font-family:'Cairo',sans-serif;text-align:right";
+  el.onclick = () => {
+   const k = idNeed_();
+   if (k) idOpen_({
+    must: false,
+    why: k.why
+   });
+  };
+ }
+ const c = n.must || n.why ? "var(--bad-dp)" : "var(--royal)";
+ el.innerHTML = '<span style="color:' + c + ';display:flex">' + ID_CARD_I + '</span><span style="flex:1;line-height:1.55"><b style="display:block;font-size:.98rem">' + (n.why ? "أعد تصوير هويّتك" : "صوّر هويّتك الوطنيّة") + '</b><span style="font-size:.84rem;font-weight:600;color:' + (n.must || n.why ? c : "var(--muted)") + '">' + esc(n.why || (n.must ? "لا تستطيع النزول قبل تصويرها. دقيقةٌ واحدة." : n.left <= 1 ? "اليوم آخر موعد. دقيقةٌ واحدة." : "دقيقةٌ واحدة، وبقي لك " + (n.left === 2 ? "يومان" : n.left + " أيّام") + ".")) + '</span></span><span style="color:var(--royal);font-weight:800;font-size:.9rem">ابدأ</span>';
+}
+
+function idOpen_(o) {
+ if (document.getElementById("idOv")) return;
+ const ov = document.createElement("div"), f = document.createElement("iframe");
+ let sent = false;
+ ov.id = "idOv";
+ ov.style.cssText = "position:fixed;inset:0;z-index:30000;background:#fff";
+ f.style.cssText = "width:100%;height:100%;border:0;display:block";
+ f.title = "هويّتك الوطنيّة";
+ f.src = "idcard/idcard.html?v=" + encodeURIComponent(CURRENT_APP_VERSION);
+ window.__id = {
+  later: !o.must,
+  wait: !!o.wait,
+  ctx: async () => {
+   if (o.wait) return {
+    idt: _id.idt
+   };
+   const u = auth.currentUser;
+   if (!u) throw new Error("no_auth");
+   return {
+    token: await withTimeout(u.getIdToken(), 12e3, "id_tok")
+   };
+  },
+  done: st => {
+   sent = true;
+   _id.st = st || {
+    s: "sent"
+   };
+   track("id_sent");
+  },
+  close: () => {
+   ov.remove();
+   window.__id = null;
+   if (o.wait) {
+    idWaitPaint_();
+    return;
+   }
+   idCard_();
+   if (!sent && !o.must) {
+    try {
+     localStorage.setItem("suf_id_later", String(drv.phone) + "|" + idDay_());
+    } catch (_) {}
+   }
+   if (o.go && (sent || !o.must)) {
+    const t = document.getElementById("onlineTog");
+    if (t) {
+     t.checked = true;
+     window.toggleOnline();
+    }
+   } else if (o.must && !sent) toast("صوّر هويّتك الوطنيّة أوّلاً لتستطيع النزول", "warn");
+  }
+ };
+ ov.appendChild(f);
+ document.body.appendChild(ov);
+}
+
+function idTicket_(d) {
+ if (!d || !d.idt || !(d.status === "pending" || d.status === "waiting")) return;
+ const first = !_id.idt;
+ _id.idt = String(d.idt);
+ if (first) idWait_();
+}
+
+async function idWait_() {
+ let j = null;
+ try {
+  const c = new AbortController, t = setTimeout(() => c.abort(), 15e3);
+  try {
+   j = await (await fetch(ID_CF, {
+    method: "POST",
+    signal: c.signal,
+    headers: {
+     "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+     action: "me",
+     idt: _id.idt
+    })
+   })).json();
+  } finally {
+   clearTimeout(t);
+  }
+ } catch (_) {}
+ if (!j || !j.success) {
+  _id.idt = "";
+  return;
+ }
+ if (!j.on) return;
+ _id.st = j.st || null;
+ idWaitPaint_();
+}
+
+function idWaitPaint_() {
+ const el = document.getElementById("waitId");
+ if (!el) return;
+ const s = _id.st && _id.st.s;
+ el.classList.remove("dn");
+ const line = (h, t, c) => '<b style="display:block;font-size:1rem;margin-bottom:3px' + (c ? ";color:" + c : "") + '">' + h + '</b><span style="font-size:.88rem;font-weight:600;color:var(--ink2);line-height:1.7">' + t + "</span>";
+ if (s === "sent") el.innerHTML = line("وصلت هويّتك", "تراجعها الإدارة، ثمّ تفتح لك الحساب.", "var(--ok-dp)"); else if (s === "ok") el.innerHTML = line("وُثّقت هويّتك", "بقيت موافقة الإدارة على حسابك.", "var(--ok-dp)"); else {
+  el.innerHTML = line(s === "bad" ? "أعد تصوير هويّتك" : "خطوةٌ واحدة بقيت: صوّر هويّتك الوطنيّة", s === "bad" ? esc(_id.st.w || "") : "لا يُفتح الحساب قبلها. جهّز البطاقة، وتأخذ دقيقةً واحدة.", s === "bad" ? "var(--bad-dp)" : "") + '<button type="button" class="cta cta-1" style="margin-top:13px;padding:14px">' + (s === "bad" ? "إعادة التصوير" : "صوّر هويّتي") + "</button>";
+  el.querySelector("button").onclick = () => idOpen_({
+   wait: true
+  });
+ }
+}
+
 function showWait() {
  document.getElementById("authBox").classList.add("dn");
  document.getElementById("waitBox").classList.remove("dn");
@@ -3885,7 +4109,7 @@ window.checkWait = function(manual) {
    location.reload();
   } else if (d.success === false && manual) {
    alert("🛑 السيرفر رفض الطلب: " + (d.msg || ""));
-  }
+  } else idTicket_(d);
  }).catch(() => {});
 };
 
@@ -4019,6 +4243,7 @@ function showDash() {
  active.forEach(enrichOrder);
  lastHtml = "";
  renderOrders();
+ setTimeout(idLoad_, 9e3);
 }
 
 window.logout = function() {
@@ -5329,6 +5554,19 @@ window.toggleOnline = async function() {
   return;
  }
  if (_tog && _tog.checked && drv) {
+  const _in = idNeed_();
+  if (_in && !active.length && (_in.must || !idLater_())) {
+   _tog.checked = false;
+   track("id_gate", {
+    reason: _in.must ? "must" : "ask"
+   });
+   idOpen_({
+    must: _in.must,
+    why: _in.why,
+    go: true
+   });
+   return;
+  }
   if (REQUIRE_PROFILE && !profileComplete()) {
    _tog.checked = false;
    toast("أكمل صورتك وموعد شفتك قبل النزول", "warn");
