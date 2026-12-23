@@ -39,28 +39,30 @@
     o.call({ action: "view", phone: o.phone }).then(function (d) { if (me !== ov) return; if (!d || !d.success) return fail((d && d.msg) || "تعذّر فتح الهويّة. أعد المحاولة."); paint(d); }, function () { if (me === ov) fail("انقطع الاتّصال. أغلق النافذة وأعد المحاولة."); });
 
     function paint(d) {
-      var st = (d.st && d.st.s) || "", typed = d.how !== "mrz", today = new Date().toISOString().slice(0, 10), old = pic(d.old) || pic(d.cur), a = d.dob ? age(d.dob) : 0, h = "";
+      var can = o.admin || d.new, st = (d.st && d.st.s) || "", typed = d.how !== "mrz", today = new Date().toISOString().slice(0, 10), old = pic(d.old) || pic(d.cur), a = d.dob ? age(d.dob) : 0, h = "";
       if (d.name) me.querySelector(".idr-h b").textContent = d.name;
       if (st === "ok") h += '<div class="idr-m g">هويّته موثّقة' + (d.by ? "، وثّقها " + esc(d.by) : "") + "</div>";
+      if (st === "sent" && !can) h += '<div class="idr-m w">لم تُراجَع بعد. توثيقها للإدارة، وأنت تراها فقط.</div>';   /* [V35.193] الليدر يرى الكابتن القديم ولا يوثّقه */
       if (st === "bad") h += '<div class="idr-m w">طُلب منه تصويرٌ جديد: ' + esc(d.st.w || "") + "</div>";
       if (d.dup) h += '<div class="idr-m r">هذه الهويّة مسجّلةٌ لحسابٍ آخر' + (d.dup.phone ? ": " + esc(d.dup.name || "") + ' <span dir="ltr">0' + esc(d.dup.phone) + "</span>" : "") + (d.dup.off ? ". ذلك الحساب محظورٌ أو محذوف." : ".") + (o.admin ? "" : " راجع الإدارة.") + "</div>";
       if (a && a < 18) h += '<div class="idr-m r">عمره في البطاقة ' + a + " سنة، أقلّ من 18.</div>";
       h += pic(d.me) ? '<div class="idr-me"><button type="button"><img alt="صورة وجهه" src="' + pic(d.me) + '"></button><div><b>صورته في التطبيق</b><span>صوّرها بهاتفه. هكذا يراه المطعم والليدر. اضغطها لتكبيرها.</span></div></div>'
+        : d.keep ? (pic(d.cur) ? '<div class="idr-me"><button type="button"><img alt="صورته الحاليّة" src="' + pic(d.cur) + '"></button><div><b>صورته في التطبيق</b><span>صورته الحاليّة تبقى كما هي. قارن وجهه بالبطاقة.</span></div></div>' : "")
         : '<div class="idr-m w">لم يصوّر وجهه بعد. يطلبها منه تطبيقه وحدها، وتبقى صورته الحاليّة حتى يرسلها.</div>';
       h += '<p class="idr-t">الرقم الوطنيّ</p><div class="idr-n">' + esc(String(d.nid).replace(/(\d{4})(?=\d)/g, "$1 ")) + "</div>"
         + '<div class="idr-m ' + (typed ? 'w">كتبه الكابتن بيده. قارنه رقماً رقماً بالبطاقة.' : 'g">قرأه الهاتف من البطاقة وتطابق مع أرقام التحقّق فيها.') + "</div>"
         + '<div class="idr-k">' + (d.nm ? "الاسم في البطاقة: <b>" + esc(d.nm) + "</b><br>" : "") + "الاسم المسجّل عندنا: <b>" + esc(d.name || "بلا اسم") + "</b>" + (d.sex ? "<br>الجنس: <b>" + (d.sex === "F" ? "أنثى" : "ذكر") + "</b>" : "") + (d.card ? '<br>رقم البطاقة: <b dir="ltr">' + esc(d.card) + "</b>" : "") + (d.dob ? "<br>تاريخ الميلاد: <b>" + dmy(d.dob) + "</b>" : "") + (d.exp ? "<br>صالحة حتى: <b>" + dmy(d.exp) + "</b>" + (d.exp < today ? " (منتهية)" : "") : "") + "</div>"
         + (d.nmHow === "edit" ? '<div class="idr-m w">عدّل اسمه بيده. قرأ الهاتف: «' + esc(d.nr) + "». قارنه بالبطاقة.</div>" : d.nmHow === "typed" ? '<div class="idr-m w">كتب اسمه بيده. قارنه بالبطاقة.</div>' : "")
         + (d.nm && !d.nmSame ? '<div class="idr-m w">اسمه المسجّل عندنا يختلف عن البطاقة.</div>' : "")
-        + '<div class="idr-f">' + (pic(d.face) ? '<div><img alt="" src="' + pic(d.face) + '">وجهه من البطاقة</div>' : "") + (old ? '<div><img alt="" src="' + old + '">' + (d.old ? "صورته السابقة" : "صورته الحاليّة") + "</div>" : "") + "</div>";
-      if (st === "sent") h += (typed ? '<label class="idr-ck"><input type="checkbox" class="idr-t1"><span>قارنتُ الرقم بالبطاقة وهو مطابق</span></label>' : "")
+        + '<div class="idr-f">' + (pic(d.face) ? '<div><img alt="" src="' + pic(d.face) + '">وجهه من البطاقة</div>' : "") + (old && !(d.keep && !d.old) ? '<div><img alt="" src="' + old + '">' + (d.old ? "صورته السابقة" : "صورته الحاليّة") + "</div>" : "") + "</div>";
+      if (st === "sent" && can) h += (typed ? '<label class="idr-ck"><input type="checkbox" class="idr-t1"><span>قارنتُ الرقم بالبطاقة وهو مطابق</span></label>' : "")
         + '<div class="idr-a"><button type="button" class="ok"' + (typed || (d.dup && !o.admin) ? " disabled" : "") + ">" + (d.dup ? "انقل الهويّة إلى هذا الحساب" : (d.me ? "مطابقة، وثّق الهويّة والصورة" : "مطابقة، وثّق الهويّة")) + '</button><button type="button" class="bad">أعد التصوير</button></div>';
       else if (st === "ok" && o.admin) h += '<div class="idr-a"><button type="button" class="bad">ألغِ التوثيق واطلب تصويراً جديداً</button></div>';
       var card = function (u, t) { return pic(u) ? '<button type="button" class="idr-i"><img alt="' + t + '" src="' + pic(u) + '"></button><div class="idr-cap">' + t + "، اضغط الصورة لتكبيرها</div>" : '<div class="idr-m r">' + t + ": الصورة غير موجودة</div>"; };
       R.innerHTML = '<div class="idr-b"><div>' + card(d.front, "وجه البطاقة") + card(d.back, "ظهر البطاقة") + '</div><div class="idr-d">' + h + "</div></div>"
         + (d.log && d.log.length ? '<div class="idr-l"><b>سجلّ هذه الهويّة</b><br>' + d.log.map(function (x) { return esc(when(x.at)) + "، " + esc(x.w) + ": " + esc(x.a); }).join("<br>") + "</div>" : "");
       R.querySelectorAll(".idr-i").forEach(function (b) { b.onclick = function () { zoom(b.firstChild.src); }; });
-      if (q(".idr-me button")) q(".idr-me button").onclick = function () { zoom(d.me); };
+      if (q(".idr-me button")) q(".idr-me button").onclick = function () { zoom(d.me || pic(d.cur)); };
       var ok = q(".idr-a .ok"), bad = q(".idr-a .bad"), ck = q(".idr-t1");
       if (ck) ck.onchange = function () { ok.disabled = !ck.checked || (d.dup && !o.admin); };
       if (ok) ok.onclick = function () {
