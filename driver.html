@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.56-IdGate";
+const CURRENT_APP_VERSION = "32.57-FreeDel";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -899,6 +899,15 @@ window.__SND = {
     </div>
 
     
+    <div class="goal" id="fdCard" style="display:none;cursor:pointer" onclick="openFd()">
+      <div class="goal-h">
+        <div class="goal-t">🎁 لك عند الشركة</div>
+        <div class="goal-c" id="fdV" style="color:var(--ok-dp);font-size:1.05rem">0 د.ع</div>
+      </div>
+      <div class="set-h" id="fdL" style="line-height:1.8">—</div>
+    </div>
+
+    
     <div class="goal" id="salCard" style="display:none;cursor:pointer" onclick="openSal()">
       <div class="goal-h">
         <div class="goal-t" id="salHead">💵 راتبي</div>
@@ -1144,6 +1153,19 @@ window.__SND = {
       <div class="set-h" id="salTodayTxt" style="margin-top:6px;line-height:1.9"></div>
     </div>
     <button class="cta" style="background:var(--bg2);color:var(--muted);margin-top:8px" onclick="closeSheet('salOv')">إغلاق</button>
+  </div>
+</div>
+
+
+<div id="fdOv" class="sheet-ov dn">
+  <div class="sheet" style="max-height:92vh;overflow-y:auto">
+    <div class="grab"></div>
+    <div class="sheet-t">🎁 لك عند الشركة</div>
+    <div style="text-align:center;font-size:2rem;font-weight:900;color:var(--ok-dp);font-variant-numeric:tabular-nums" id="fdTot">0 د.ع</div>
+    <div class="set-h" style="text-align:center;line-height:1.9;margin-bottom:12px">أجور الطلبات اللي توصيلها مجّاني على الشركة. بهاي الطلبات سلّم المطعم المبلغ كاملاً، وأجرتك تتجمّع هنا وتستلمها من المكتب.</div>
+    <div id="fdList"></div>
+    <div class="set-h" id="fdPaid" style="text-align:center;margin-top:10px"></div>
+    <button class="cta" style="background:var(--bg2);color:var(--muted);margin-top:12px" onclick="closeSheet('fdOv')">إغلاق</button>
   </div>
 </div>
 
@@ -7323,6 +7345,53 @@ function level(n) {
  };
 }
 
+let _fd = null, _fdPaid = null;
+
+function fdSum_(fd, paid, now) {
+ const L = Object.keys(fd || {}).map(id => ({
+  id: id,
+  a: Math.round(Number(fd[id] && fd[id].a) || 0),
+  at: Number(fd[id] && fd[id].at) || 0,
+  s: String(fd[id] && fd[id].s || "")
+ })).filter(x => x.a > 0).sort((a, b) => b.at - a.at);
+ const tot = L.reduce((s, x) => s + x.a, 0), n = L.length, p = paid && Number(paid.a) > 0 ? {
+  a: Math.round(Number(paid.a)),
+  at: Number(paid.at) || 0
+ } : null;
+ const cnt = n === 1 ? "طلب واحد" : n === 2 ? "طلبين" : n <= 10 ? n + " طلبات" : n + " طلباً";
+ return {
+  L: L,
+  tot: tot,
+  n: n,
+  p: p,
+  show: tot > 0 || !!(p && now - p.at < 3 * 864e5),
+  line: tot > 0 ? "أجرة " + cnt + " توصيلها مجّاني على الشركة — تستلمها من المكتب" : ""
+ };
+}
+
+const fdN_ = v => Number(v || 0).toLocaleString("en-US"), fdD_ = ms => {
+ const d = new Date(Number(ms) + 3 * 36e5).toISOString();
+ return d.slice(8, 10) + "-" + d.slice(5, 7) + " · " + d.slice(11, 16);
+};
+
+function paintFd() {
+ const c = document.getElementById("fdCard");
+ if (!c) return;
+ const r = fdSum_(_fd, _fdPaid, Date.now());
+ c.style.display = r.show ? "" : "none";
+ if (!r.show) return;
+ document.getElementById("fdV").innerText = fdN_(r.tot) + " د.ع";
+ document.getElementById("fdL").innerText = r.line || "✅ استلمت " + fdN_(r.p.a) + " د.ع من المكتب · " + fdD_(r.p.at);
+}
+
+window.openFd = function() {
+ const r = fdSum_(_fd, _fdPaid, Date.now());
+ document.getElementById("fdTot").innerText = fdN_(r.tot) + " د.ع";
+ document.getElementById("fdList").innerHTML = r.L.map(x => `<div class="ldg-i"><div><div class="li-id">${esc(x.s || "طلب")}</div><div class="li-in"><span dir="ltr">#${esc(x.id)}</span> · <span dir="ltr">${esc(fdD_(x.at))}</span></div></div><div class="li-p">${fdN_(x.a)} <small style="font-size:.7rem;color:var(--muted);">د.ع</small></div></div>`).join("") || '<div style="text-align:center;padding:22px 0;color:var(--muted);font-weight:800;">لا مبلغ لك الآن.</div>';
+ document.getElementById("fdPaid").innerText = r.p ? "آخر مبلغ استلمته: " + fdN_(r.p.a) + " د.ع · " + fdD_(r.p.at) : "";
+ document.getElementById("fdOv").classList.remove("dn");
+};
+
 function refreshDash() {
  const lv = level(Math.max(lifetime, lastWeek)), b = document.getElementById("lvlBadge");
  if (b) {
@@ -7335,6 +7404,9 @@ function refreshDash() {
  document.getElementById("stDebt").innerText = debtNow;
  try {
   salDash();
+ } catch (_) {}
+ try {
+  paintFd();
  } catch (_) {}
  const pct = Math.min(100, doneToday / DAILY_GOAL * 100);
  document.getElementById("goalFill").style.width = pct + "%";
@@ -7516,6 +7588,8 @@ function startListeners() {
   debtNow = Number(l.debt || 0);
   lastWeek = Math.max(0, Number(l.last_week_orders || 0));
   weekOn = !!l.week_start;
+  _fd = l.fd || null;
+  _fdPaid = l.fd_paid || null;
   refreshDash();
  });
  listen(() => ref(db, `daily_metrics/${drv.phone}/${today}/completed_orders`), s => {
@@ -7991,6 +8065,7 @@ function _offerScan(fb, myId, pump) {
   dropLat: f.dropLat,
   dropLng: f.dropLng,
   far_fee: f.far_fee || null,
+  co_fee: f.co_fee || null,
   car_bonus: f.car_bonus || null,
   fwd: fwdOf_(f)
  };
@@ -8260,6 +8335,7 @@ function listenOrders() {
      dropLat: f.dropLat,
      dropLng: f.dropLng,
      far_fee: f.far_fee || null,
+     co_fee: f.co_fee || null,
      car_bonus: f.car_bonus || null,
      resNeed: f.res_need && typeof f.res_need === "object" ? {
       m: Number(f.res_need.m) || 0,
@@ -8611,6 +8687,7 @@ function finalizeAccept() {
   dropLat: curOrder.dropLat,
   dropLng: curOrder.dropLng,
   far_fee: curOrder.far_fee || null,
+  co_fee: curOrder.co_fee || null,
   car_bonus: curOrder.car_bonus || null,
   fwd: curOrder.fwd || null
  };
@@ -8859,16 +8936,18 @@ function feeLine(o) {
  const m = String(o.area || "").match(/توصيل(?:\s*بسيارة)?\s*:?\s*([\d][\d,٬]*)/);
  const n = m ? Number(String(m[1]).replace(/[,٬]/g, "")) || 0 : 0;
  let res = 0, cust = 0;
+ const co = o.co_fee && typeof o.co_fee === "object" ? Number(o.co_fee.y) || 0 : 0;
  if (o.far_fee && typeof o.far_fee === "object") res += Number(o.far_fee.y) || 0;
  const cb = o.car_bonus;
  if (cb && typeof cb === "object") {
   if (cb.by === "res") res += Number(cb.y) || 0; else if (cb.by === "cust") cust += Number(cb.y) || 0;
  }
- if (!res && !cust) return "";
+ if (!res && !cust && !co) return "";
  const f = x => Number(x).toLocaleString("en-US"), p = [];
  if (n) p.push(f(n) + " من الزبون" + (cust ? " (فيها زيادة السيّارة " + f(cust) + ")" : "")); else if (cust) p.push("زيادة السيّارة " + f(cust) + " من الزبون");
  if (res) p.push(f(res) + " على المطعم — اخصمها من فلوسه");
- return "💵 الأجرة كلّها " + f(n + res + (n ? 0 : cust)) + " د.ع · " + p.join(" + ");
+ if (co) p.push(f(co) + " على الشركة — تنضاف لحسابك، وسلّم المطعم المبلغ كاملاً");
+ return "💵 الأجرة كلّها " + f(n + res + co + (n ? 0 : cust)) + " د.ع · " + p.join(" + ");
 }
 
 function jss(x) {
@@ -9168,9 +9247,10 @@ function navTxt_(e) {
 
 function fareOf_(o) {
  const m = String(o && o.area || "").match(/توصيل(?:\s*بسيارة)?\s*:?\s*([\d][\d,٬]*)/);
- const n = m ? Number(String(m[1]).replace(/[,٬]/g, "")) || 0 : 0;
- if (!n) return 0;
+ if (!m) return 0;
+ const n = Number(String(m[1]).replace(/[,٬]/g, "")) || 0;
  let res = 0;
+ if (o.co_fee && typeof o.co_fee === "object") res += Number(o.co_fee.y) || 0;
  if (o.far_fee && typeof o.far_fee === "object") res += Number(o.far_fee.y) || 0;
  const cb = o.car_bonus;
  if (cb && typeof cb === "object" && cb.by === "res") res += Number(cb.y) || 0;
