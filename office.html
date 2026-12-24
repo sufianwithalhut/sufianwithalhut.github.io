@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://europe-west1-sufyan-delivery.cloudfunctions.net https://europe-west4-nahla-delivery-6b06f.cloudfunctions.net https://europe-west4-saqar-kerkuk-delivery.cloudfunctions.net https://europe-west4-speed-kerkuk-delivery.cloudfunctions.net; img-src 'self' data:; frame-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://europe-west1-sufyan-delivery.cloudfunctions.net https://europe-west4-nahla-delivery-6b06f.cloudfunctions.net https://europe-west4-saqar-kerkuk-delivery.cloudfunctions.net https://europe-west4-speed-kerkuk-delivery.cloudfunctions.net; img-src 'self' data: https://tile.openstreetmap.org; frame-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0B5D4B">
 <link rel="manifest" href="manifest_office.json">
@@ -99,6 +99,8 @@ ol li{margin-bottom:8px}
 .cor{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-weight:700}.cor:last-child{border:0}
 .cor small{display:block;font-weight:500;color:var(--ink2);font-size:13.5px}.cor.ok small{color:var(--ok)}.cor.no small{color:var(--bad)}.cor div{flex:1}
 .cor svg{width:24px;height:24px;flex:none;fill:none;stroke:var(--ok);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.pm{--pm:var(--pri)}.mp-s{height:150px;margin-top:8px}.mp-b{height:min(46vh,420px);min-height:240px;margin-top:12px}.mp-b:focus-visible{outline:3px solid var(--pri);outline-offset:2px}.mp-g{display:flex;align-items:center;justify-content:space-between;gap:12px}.mp-g h2{margin:0}
+.lnk{border:0;background:none;color:var(--pri);font-family:inherit;font-weight:700;font-size:15.5px;min-height:44px;padding:0 4px;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
 .it.x b{text-decoration:line-through;color:var(--ink3)}
 @media(min-width:620px){.sheet{align-items:center}.sheet>div{border-radius:22px}}
 @media print{.top button,.btn,.tiles,.note,.cos,.noprint{display:none!important}body{background:#fff}.card{border:1px solid #999}}
@@ -128,11 +130,19 @@ ol li{margin-bottom:8px}
   <section id="vReg" class="card" hidden>
     <h2 id="rT">حساب منفذٍ جديد</h2><p class="muted" id="rP"></p>
     <div id="rNew"><label class="f" for="rOut">اسم المنفذ</label><input class="in t" id="rOut" maxlength="60" autocomplete="organization" placeholder="كما يعرفه الناس">
-    <label class="f" for="rAd">عنوانه</label><input class="in t" id="rAd" maxlength="80" autocomplete="street-address" placeholder="المنطقة وأقرب نقطة دالّة"></div>
+    <label class="f" for="rAd">عنوانه</label><input class="in t" id="rAd" maxlength="80" autocomplete="street-address" placeholder="المنطقة وأقرب نقطة دالّة">
+    <label class="f" id="rMpL">مكانه على الخريطة</label><div class="mp-s" id="rMp" hidden></div><button class="btn lt" id="bRMap" type="button" style="margin-top:8px">حدّده على الخريطة</button></div>
     <label class="f" for="rPh" id="rPhL">هاتف المنفذ</label><input class="in" id="rPh" type="tel" inputmode="numeric" placeholder="07xxxxxxxxx" maxlength="15" autocomplete="tel">
     <div id="rNew2"><div class="two"><div><label class="f" for="rPin">رقمٌ سرّيّ (6 أرقام)</label><input class="in" id="rPin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div><div><label class="f" for="rPin2">أعد كتابته</label><input class="in" id="rPin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div></div>
     <label class="f">الشركات التي تستلم لها</label><div class="pick" id="rCos"></div></div>
     <button class="btn" id="bRegId" type="button">التالي: صوّر هويّتك</button><button class="btn lt" id="bRegNo" type="button">رجوع</button><div class="err" id="rErr" role="alert"></div>
+  </section>
+
+  <section id="vMap" class="card" hidden>
+    <h2>مكان المنفذ على الخريطة</h2><p class="muted">إن كنت في المنفذ الآن فاضغط «أنا في المنفذ». أو حرّك الخريطة حتى تصير العلامة على بابه.</p>
+    <button class="btn lt" id="bMe" type="button">أنا في المنفذ الآن</button>
+    <div class="mp-b" id="mBox"></div><div class="note w" id="mN" hidden style="margin:12px 0 0"></div>
+    <button class="btn" id="bMapOk" type="button">هذا مكان المنفذ</button><button class="btn txt" id="bMapNo" type="button">رجوع</button><div class="err" id="mErr" role="alert"></div>
   </section>
 
   <section id="vRegS" class="card" hidden>
@@ -158,12 +168,14 @@ ol li{margin-bottom:8px}
     <div class="card held"><span class="muted">بيدك لشركة <b id="hCo" style="display:inline;font-size:inherit"></b> الآن</span><b id="hHeld">…</b><div class="sub"><span>تسديدات اليوم <i id="hN">…</i></span><span>مجموعها <i id="hSum">…</i></span></div></div>
     <div id="hHalt" class="note b" hidden></div><div id="hMsg" class="note w" hidden></div>
     <div id="hSet" class="note w" hidden></div>
+    <div id="hNoLl" class="note w" hidden><b>لا يعرف الكباتن مكانك بعد.</b> حدّد مكان منفذك على الخريطة ليظهر في تطبيقهم.<button class="btn" id="bLl" type="button">حدّد المكان</button></div>
     <div class="tiles">
       <button class="tile main" id="gPay" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/></svg>تسديد كابتن</button>
       <button class="tile" id="gSet" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5"/><path d="M11 6l-6 6 6 6"/></svg>تسليم المال للإدارة</button>
       <button class="tile" id="gHist" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></svg>السجلّ</button>
     </div>
     <div class="card"><h2>حركات اليوم</h2><div id="hRows"></div></div>
+    <div class="card" id="hLl" hidden><div class="mp-g"><h2>مكان المنفذ</h2><button class="lnk" id="bLl2" type="button">انقله</button></div><p class="muted" id="hAd"></p><div class="mp-s" id="hMp"></div></div>
     <button class="btn lt" id="bInst" type="button" hidden>ثبّت التطبيق على الهاتف</button>
     <button class="btn txt" id="gHelp" type="button">كيف أعمل بالتطبيق؟</button>
   </div>
@@ -234,6 +246,7 @@ ol li{margin-bottom:8px}
   <label class="ck" id="shC"><input type="checkbox" id="shK"><span id="shCT"></span></label>
   <button class="btn" id="shOk" type="button"></button><button class="btn lt" id="shNo" type="button"></button>
 </div></div>
+<script src="pinmap.js?v=35199"></script>
 <script>
 "use strict";
 
@@ -397,7 +410,7 @@ const hint = () => {
  return h && h.id ? h : null;
 };
 
-const VIEWS = [ "vLock", "vLogin", "vReg", "vRegS", "vWait", "vDev", "vHome", "vCode", "vPay", "vUnsure", "vDone", "vSet", "vSetC", "vHist", "vHelp" ];
+const VIEWS = [ "vLock", "vLogin", "vReg", "vMap", "vRegS", "vWait", "vDev", "vHome", "vCode", "vPay", "vUnsure", "vDone", "vSet", "vSetC", "vHist", "vHelp" ];
 
 function show(v) {
  VIEWS.forEach(x => {
@@ -855,10 +868,114 @@ async function home() {
   b.onclick = () => setCode(r.set.c, r.set.amt, r.set.exp);
   $("hSet").appendChild(b);
  }
+ homeMap(r);
  if (!shown("vHome")) return;
  const h = hint();
  if (!h || !S.ids.includes(h.id)) return askDevice();
  show("vHome");
+}
+
+let MP = null, HMP = "";
+
+function mapOpen(ll, back, done) {
+ show("vMap");
+ $("mN").hidden = true;
+ const ok = () => {
+  $("bMapOk").disabled = !(MP && (ll || MP.m.moved()));
+ };
+ MP = {
+  back: back,
+  done: done,
+  m: PINMAP.make($("mBox"), {
+   ll: ll || "",
+   pick: true,
+   onMove: () => {
+    $("mErr").textContent = "";
+    ok();
+   }
+  })
+ };
+ ok();
+}
+
+async function mapMe() {
+ const b = $("bMe"), me = MP;
+ b.disabled = true;
+ b.textContent = "يبحث عن مكانك…";
+ $("mErr").textContent = "";
+ try {
+  const p = await PINMAP.find();
+  if (MP !== me) return;
+  me.m.go(p.ll, 17);
+  $("mN").hidden = false;
+  $("mN").textContent = p.acc > 40 ? "المكان تقريبيّ (في حدود " + N(p.acc) + " متراً). حرّك الخريطة حتى تصير العلامة على باب المنفذ." : "راجع العلامة: هل هي على باب المنفذ؟ حرّك الخريطة إن احتاجت.";
+ } catch (e) {
+  if (MP === me) $("mErr").textContent = e.message;
+ } finally {
+  b.disabled = false;
+  b.textContent = "أنا في المنفذ الآن";
+ }
+}
+
+async function mapOk() {
+ const me = MP;
+ if (!me) return;
+ const b = $("bMapOk");
+ b.disabled = true;
+ const er = await me.done(me.m.get());
+ if (MP === me) {
+  b.disabled = false;
+  if (er) $("mErr").textContent = er;
+ }
+}
+
+function mapNo() {
+ const me = MP;
+ MP = null;
+ if (me) me.back();
+}
+
+function homeMap(r) {
+ const ll = PINMAP.parse(r.ll) ? r.ll : "";
+ $("hNoLl").hidden = !!ll || r.ll === undefined;
+ $("hLl").hidden = !ll;
+ $("hAd").textContent = r.ad || "";
+ if (ll && HMP !== CO + ll) {
+  HMP = CO + ll;
+  PINMAP.make($("hMp"), {
+   ll: ll,
+   lock: true,
+   pins: [ {
+    ll: ll,
+    n: S.name
+   } ]
+  });
+ }
+ const set = () => mapOpen(ll, home, async v => {
+  if (v === ll) {
+   MP = null;
+   home();
+   return "";
+  }
+  if (ll && !await ask({
+   t: "نقل مكان المنفذ؟",
+   rows: [ [ "المنفذ", S.name ], [ "يبعد عن مكانه الآن", N(Math.round(PINMAP.km(PINMAP.parse(ll), PINMAP.parse(v)) * 1e3)) + " متراً" ] ],
+   n: "يراه الكباتن في المكان الجديد فوراً، ويُكتب النقل باسمك في سجلّ الحساب.",
+   ok: "انقله",
+   no: "رجوع"
+  })) return "";
+  const z = await call({
+   action: "SET_LL",
+   ll: v
+  });
+  if (z.success) {
+   MP = null;
+   home();
+   return "";
+  }
+  return z.out ? "" : z.msg;
+ });
+ $("bLl").onclick = $("bLl2").onclick = set;
 }
 
 function payStart() {
@@ -1223,9 +1340,11 @@ function regStart(join) {
   join: !!join,
   cos: [ CO ],
   st: {},
-  id: null
+  id: null,
+  ll: ""
  };
  show("vReg");
+ regMap();
  $("rT").textContent = join ? "سجّل نفسك في " + S.name : "حساب منفذٍ جديد";
  $("rP").textContent = join ? "يُكتب اسمك في كلّ وصلٍ توقّعه. جهّز بطاقتك الوطنيّة." : "ثلاث خطوات: بيانات المنفذ، ثمّ صورة هويّتك ووجهك، ثمّ بصمتك. جهّز بطاقتك الوطنيّة.";
  $("rNew").hidden = $("rNew2").hidden = !!join;
@@ -1245,6 +1364,37 @@ function regStart(join) {
  });
 }
 
+function regMap() {
+ const ll = R && R.ll;
+ $("rMp").hidden = !ll;
+ $("bRMap").textContent = ll ? "غيّر المكان" : "حدّده على الخريطة";
+ if (ll) PINMAP.make($("rMp"), {
+  ll: ll,
+  lock: true,
+  pins: [ {
+   ll: ll,
+   n: "المنفذ"
+  } ]
+ });
+}
+
+function regMapOpen() {
+ const back = () => {
+  show("vReg");
+  regMap();
+  $("bRMap").scrollIntoView({
+   block: "center"
+  });
+ };
+ $("rErr").textContent = "";
+ mapOpen(R.ll, back, async v => {
+  R.ll = v;
+  MP = null;
+  back();
+  return "";
+ });
+}
+
 function regNext() {
  const er = m => {
   $("rErr").textContent = m;
@@ -1255,6 +1405,7 @@ function regNext() {
   R.ad = v("rAd");
   if (R.out.length < 2) return er("اكتب اسم المنفذ.");
   if (R.ad.length < 3) return er("اكتب عنوان المنفذ.");
+  if (!R.ll) return er("حدّد مكان المنفذ على الخريطة.");
  }
  if (!/^(964|0)?7\d{9}$/.test(ph.replace(/^00/, ""))) return er(R.join ? "اكتب رقم هاتفك كاملاً." : "اكتب هاتف المنفذ كاملاً.");
  R.ph = ph;
@@ -1288,7 +1439,7 @@ function idOpen(why) {
   }
  };
  const f = document.createElement("iframe");
- f.src = "idcard/idcard.html?v=35197";
+ f.src = "idcard/idcard.html?v=35199";
  f.allow = "camera";
  f.title = "تصوير الهويّة الوطنيّة";
  $("idf").textContent = "";
@@ -1384,12 +1535,13 @@ async function regSend() {
    key: key,
    out: R.out,
    ad: R.ad,
+   ll: R.ll || undefined,
    ph: R.ph,
    pin: R.pin
   }, R.id, who), 12e4);
   if (!r.success) {
    if ([ "front", "back", "me", "nid", "name" ].includes(r.code)) return idOpen(r.msg);
-   if ([ "ph", "out", "ad", "pin" ].includes(r.code)) {
+   if ([ "ph", "out", "ad", "ll", "pin" ].includes(r.code)) {
     show("vReg");
     $("rErr").textContent = "شركة " + COS[k][0] + ": " + r.msg;
     return;
@@ -1517,6 +1669,14 @@ async function waitDrop() {
  LS.set(K("off_reg"), null);
  show("vLogin");
 }
+
+on("bRMap", regMapOpen);
+
+on("bMe", mapMe);
+
+on("bMapOk", mapOk);
+
+on("bMapNo", mapNo);
 
 on("bReg", () => regStart(false));
 

@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.58-Menu";
+const CURRENT_APP_VERSION = "32.59-Map";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -665,6 +665,9 @@ select.inp-clay{appearance:none;-webkit-appearance:none;cursor:pointer;
 .kv b{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;}
 .kv small{display:block;font-size:.72rem;font-weight:700;color:var(--muted);margin-top:1px;}
 .kv.sum b{font-size:1rem;}
+.py-map{height:250px;margin-top:12px;--pm:var(--royal-dp);}
+.ou-r{padding:12px 0;border-top:1px solid var(--line);} .set-l + .ou-r{border-top:0;} .ou-r.on{background:#f2f6ff;margin:0 -10px;padding:12px 10px;border-radius:12px;}
+.ou-r b{display:block;font-size:.92rem;color:var(--ink);} .ou-r small{display:block;font-size:.8rem;font-weight:600;color:var(--ink2);line-height:1.7;} .ou-r div{display:flex;gap:8px;margin-top:8px;} .ou-r .kv-b{flex:1;} .ou-r .kv-b.go{background:var(--royal-dp);border-color:var(--royal-dp);color:#fff;}
 .kv a,.kv-b{border:1px solid var(--line);background:#fff;border-radius:10px;min-height:40px;padding:0 14px;font-family:inherit;font-size:.8rem;font-weight:800;color:var(--royal-dp);cursor:pointer;flex-shrink:0;}
 .stps{counter-reset:s;margin-top:6px;} .stps p{position:relative;padding:8px 36px 8px 0;margin:0;font-size:.86rem;font-weight:700;line-height:1.85;color:var(--ink2);}
 .stps p::before{counter-increment:s;content:counter(s);position:absolute;right:0;top:11px;width:24px;height:24px;border-radius:50%;background:var(--royal-soft);color:var(--royal-dp);font-weight:800;font-size:.8rem;display:flex;align-items:center;justify-content:center;}
@@ -992,6 +995,7 @@ window.__SND = {
     </div>
     <button type="button" class="cta cta-1" id="salCodeBtn" onclick="salCode()">رمز التسديد</button>
   </div>
+  <div id="pyMap" class="set" style="display:none"><div class="set-l">أين المنافذ؟</div><div id="pyMapBox" class="py-map"></div></div>
   <div id="pyBody"></div>
 </div>
 
@@ -5703,6 +5707,21 @@ let _my = null, _myAt = 0, _myErr = false, _myBusy = false;
 async function salMy(force) {
  const st = salState();
  if (!st.live && !st.trial || _myBusy || !force && _my && Date.now() - _myAt < 6e4) return;
+ if (!/^7\d{9}$/.test(String(drv && drv.phone || ""))) {
+  _my = {
+   live: st.live,
+   outs: [],
+   wks: [],
+   pers: [],
+   pays: [],
+   mv: [],
+   net: [],
+   hnd: []
+  };
+  _myAt = Date.now();
+  pgRe_();
+  return;
+ }
  _myBusy = true;
  _myErr = false;
  pgRe_();
@@ -5818,12 +5837,80 @@ PG_ON.pgEarn = () => {
  }).catch(() => track("sal_day_fail"));
 };
 
+function outsNear(L) {
+ const me = locFresh() && lastLat ? [ lastLat, lastLng ] : null;
+ return L.map(o => {
+  const p = /^(\d{2}\.\d+),(\d{2}\.\d+)$/.exec(o.ll || "");
+  return {
+   ...o,
+   at: p ? [ +p[1], +p[2] ] : null,
+   e: p && me ? navEta_(me[0], me[1], +p[1], +p[2]) : null
+  };
+ }).sort((a, b) => (a.e ? a.e.km : 1e9) - (b.e ? b.e.km : 1e9));
+}
+
 function outsHtml(L) {
  if (!L.length) return '<div class="set"><div class="set-l">المنافذ</div><div class="set-h">أماكن المنافذ وأرقامها تظهر هنا' + (window._salLive ? "." : " قبل يوم البدء.") + "</div></div>";
- return '<div class="set"><div class="set-l">المنافذ</div>' + L.map(o => {
+ return '<div class="set"><div class="set-l">المنافذ</div>' + outsNear(L).map((o, i) => {
   const t = o.ph.replace(/\D/g, ""), tel = t ? t[0] === "0" ? t : "0" + t : "";
-  return '<div class="kv"><span>' + esc(o.n) + "<small>" + esc(o.ad) + "</small>" + (window._salLive && !o.ok ? '<small class="c-wn">لا يستلم الآن — اختر غيره</small>' : "") + "</span>" + (tel ? '<button type="button" class="kv-b" onclick="openLink(\'tel:' + tel + "')\">اتّصال</button>" : "") + "</div>";
+  return '<div class="ou-r" id="ouR' + i + '"><b>' + esc(o.n) + "</b><small>" + esc(o.ad) + "</small>" + (o.e ? "<small>يبعد عنك" + navTxt_(o.e).replace(" ·", "") + "</small>" : "") + (window._salLive && !o.ok ? '<small class="c-wn">لا يستلم الآن — اختر غيره</small>' : "") + (o.at || tel ? "<div>" + (o.at ? '<button type="button" class="kv-b' + (window._salLive && !o.ok ? "" : " go") + '" onclick="openLink(\'https://www.google.com/maps/dir/?api=1&destination=' + o.at.join(",") + "')\">الاتّجاه</button>" : "") + (tel ? '<button type="button" class="kv-b" onclick="openLink(\'tel:' + tel + "')\">اتّصال</button>" : "") + "</div>" : "") + "</div>";
  }).join("") + "</div>";
+}
+
+let _omK = "", _omB = null;
+
+function outsMap(L) {
+ const P = outsNear(L).map((o, i) => ({
+  ll: o.ll,
+  n: o.n,
+  off: window._salLive && !o.ok,
+  i: i
+ })).filter(p => /^\d/.test(p.ll || "")), me = locFresh() && lastLat ? lastLat.toFixed(3) + "," + lastLng.toFixed(3) : "";
+ pgShow("pyMap", P.length > 0);
+ if (!P.length) {
+  _omK = "";
+  return;
+ }
+ const k = JSON.stringify([ P, me ]);
+ if (k === _omK) return;
+ _omK = k;
+ _omB = _omB || new Promise((ok, no) => {
+  if (window.PINMAP) return ok();
+  const x = document.createElement("script");
+  x.src = "pinmap.js?v=" + CURRENT_APP_VERSION;
+  x.onload = ok;
+  x.onerror = () => {
+   _omB = null;
+   _omK = "";
+   no(new Error("load"));
+  };
+  document.head.appendChild(x);
+ });
+ _omB.then(() => {
+  if (k !== _omK) return;
+  let on = null;
+  const m = PINMAP.make(document.getElementById("pyMapBox"), {
+   lock: true,
+   pins: P,
+   me: me,
+   onPin: x => {
+    const r = document.getElementById("ouR" + P[x].i);
+    if (on) on.classList.remove("on");
+    on = r;
+    if (r) {
+     r.classList.add("on");
+     r.scrollIntoView({
+      block: "center",
+      behavior: "smooth"
+     });
+    }
+   }
+  });
+  m.fit();
+ }).catch(() => {
+  pgShow("pyMap", false);
+  track("out_map_fail");
+ });
 }
 
 function paintPay() {
@@ -5832,6 +5919,7 @@ function paintPay() {
  if (!st.live) {
   pgHtml("pyPre", '<div class="big"><div class="big-l">يبدأ التسديد في المنافذ</div><div class="big-v" style="font-size:1.8rem">' + salDateAr(c.start) + '</div><div class="big-s">حتى ذلك اليوم لا شيء عليك لأيّ منفذ.</div></div>' + '<div class="set"><div class="set-l">كيف يعمل؟</div><div class="stps"><p>أجرة التوصيل التي تستلمها من الزبون تُسجَّل هنا <b>عليك للشركة</b>، وراتبك عن الطلب يُسجَّل لك.</p>' + "<p>حين يصير عليك <b>" + salN(c.cap) + "</b> تسدّد في أقرب منفذ، وتقدر تسدّد قبلها متى شئت.</p><p>في المنفذ اضغط <b>رمز التسديد</b>، وأعطِ الموظّف الرمز والمبلغ.</p>" + '<p>يصلك الوصل هنا فوراً، وتستمرّ طلباتك.</p></div><div class="set-h">إذا وصلت الحدّ ولم تسدّد تتوقّف الطلبات الجديدة عنك حتى تسدّد، وطلباتك التي معك تبقى.</div></div>');
   pgHtml("pyBody", m ? outsHtml(m.outs || []) : "");
+  outsMap(m ? m.outs || [] : []);
   return;
  }
  pgHtml("pyPre", "");
@@ -5857,6 +5945,7 @@ function paintPay() {
   s: "حسابٌ منفصل يُدفع للمكتب، لا للمنفذ"
  }) + "</div>";
  pgHtml("pyBody", h);
+ outsMap(m ? m.outs || [] : []);
 }
 
 function paintRate() {
