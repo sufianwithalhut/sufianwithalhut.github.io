@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.63-Ladder";
+const CURRENT_APP_VERSION = "32.64-Plan";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -5608,7 +5608,7 @@ const salMode = st => st.live && salTwo().on === 1 && st.today >= salTwo().start
 
 const salPlanOn = st => {
  const w = salTwo();
- return st.live && w.on === 1 && st.today >= w.open;
+ return (st.live || st.trial && (st.c.ann >= 1 || st.c.on === 2)) && w.on === 1 && st.today >= w.open;
 };
 
 const ordN = n => n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : salN(n) + (n % 100 >= 3 && n % 100 <= 10 ? " طلبات" : n % 100 === 0 || n % 100 > 10 ? " طلباً" : " طلب");
@@ -6037,7 +6037,7 @@ function paintEarn() {
  pgHtml("erHowB", howHtml(c));
  document.getElementById("erHow").open = document.getElementById("erHow").open || !st.live;
  if (!st.live) {
-  pgHtml("erBody", '<div class="big"><div class="big-l">يبدأ راتبك</div><div class="big-v" style="font-size:1.8rem">' + salDateAr(c.start) + '</div><div class="big-s">حتى ذلك اليوم يبقى حسابك كما هو الآن. ومن يوم البدء ترى هنا راتبك المتراكم، وراتب كلّ يوم، وموعد صرفه.</div></div>');
+  pgHtml("erBody", '<div class="big"><div class="big-l">يبدأ راتبك</div><div class="big-v" style="font-size:1.8rem">' + salDateAr(c.start) + '</div><div class="big-s">حتى ذلك اليوم يبقى حسابك كما هو الآن. ومن يوم البدء ترى هنا راتبك المتراكم، وراتب كلّ يوم، وموعد صرفه.</div></div>' + (salPlanOn(st) ? planCard_("«التقييم» و«سلّم اليوم». قارنهما على عملك أنت، واختر من الآن.") : ""));
   return;
  }
  const per = salPer(st.today), due = salDue_(), w = myWait(), m = w ? null : _my, P = m ? m.pers : [], cur = P.find(p => p.cur) || {
@@ -6084,7 +6084,7 @@ function paintEarn() {
   const ad = m.mv.filter(x => x.earn);
   if (ad.length) h += '<div class="set"><div class="set-l">تعديلات الإدارة على راتبك</div>' + ad.map(x => kv(salDateAr(x.d), (x.earn > 0 ? "+" : "−") + salN(Math.abs(x.earn)))).join("") + "</div>";
  }
- if (m && m.plan && !lad && !m.plan.next) h += '<div class="set"><div class="set-l">نظامان للراتب</div><div class="set-h" style="font-size:.8rem">أنت على التقييم. قارن عملك بنظام «سلّم اليوم» واختر الأنسب لك.</div><button type="button" class="kv-b" style="width:100%;margin-top:10px" onclick="openPg(\'pgPlan\')">قارن بينهما</button></div>';
+ if (m && m.plan && !lad && !m.plan.next) h += planCard_("أنت على التقييم. قارن عملك بنظام «سلّم اليوم» واختر الأنسب لك.");
  pgHtml("erBody", h);
 }
 
@@ -6100,7 +6100,33 @@ function ladDay(D) {
  return '<div class="set"><div class="set-l">أجر يومك حتى الآن</div><div class="big-v' + (low && b ? "" : " c-ok") + '" style="margin-top:4px">' + salN(n * w.base + (low ? 0 : b)) + " <small>د.ع</small></div>" + '<div class="set-h" style="font-size:.8rem">' + (n ? ordN(n) + (b && !low ? " · منها مكافأة " + salN(b) : "") : "يبدأ العدّ من أوّل طلب") + (nx ? ". " + (nx[0] - n === 1 ? "طلبٌ واحد" : "باقي " + ordN(nx[0] - n)) + ' ويصير يومك <b class="c-ok">' + salN(nx[0] * w.base + nx[1]) + "</b>" : n ? ". وصلت أعلى درجة، ولكلّ طلبٍ بعدها " + salN(w.base) : "") + ".</div>" + ladSteps(w, n) + (ac != null ? '<div class="set-h' + (low ? " c-bd" : "") + '" style="margin-top:12px;font-size:.78rem">قبولك اليوم ' + Math.round(ac * 100) + "%" + (low ? " — المكافأة تحتاج " + Math.round(w.acc * 100) + "%. اقبل ما يصلك وترجع." : "، والمكافأة تحتاج " + Math.round(w.acc * 100) + "%.") + "</div>" : "") + "</div>";
 }
 
-let _pl = null, _plAt = 0, _plErr = false, _plBusy = false, _plSet = false;
+let _pl = null, _plAt = 0, _plErr = false, _plBusy = false, _plSet = false, _plC = "", _plPk = false;
+
+function planSeen_() {
+ try {
+  return localStorage.getItem("suf_plan_seen") === "1";
+ } catch (e) {
+  return true;
+ }
+}
+
+function planPeek_() {
+ if (_plPk || !drv || !/^7\d{9}$/.test(String(drv.phone || ""))) return;
+ _plPk = true;
+ get(ref(db, "sal/acct/" + drv.phone + "/plan")).then(s => {
+  const p = s.val();
+  if (p && !_plC) {
+   _plC = p.c === "l" ? "l" : "r";
+   paintMenu();
+  }
+ }).catch(() => {
+  _plPk = false;
+ });
+}
+
+function planGot_(P) {
+ _plC = P ? (P.next || P).c : _plC;
+}
 
 async function planLoad(force) {
  const st = salState();
@@ -6117,6 +6143,7 @@ async function planLoad(force) {
   if (!r || !r.success) throw new Error(r && r.msg || "no");
   _pl = r;
   _plAt = Date.now();
+  planGot_(r.plan);
  } catch (e) {
   _plErr = true;
   track("sal_plan_fail", {
@@ -6135,7 +6162,7 @@ window.planPick = async function(c) {
  const P = _pl && _pl.plan;
  if (!P || _plSet) return;
  const back = c === P.c, st = salState(), cur = salPer(st.today);
- if (!confirm(back ? "تلغي التغيير وتبقى على «" + PLAN_N[c] + "»؟" : "تختار «" + PLAN_N[c] + "»؟\n\nيبقى لك فترة راتبٍ كاملة (نصف شهر)، وبعدها تقدر تغيّره.")) return;
+ if (!confirm(back ? "تلغي التغيير وتبقى على «" + PLAN_N[c] + "»؟" : "تختار «" + PLAN_N[c] + "»؟\n\n" + (c === "l" && st.today < salTwo().start ? "يبدأ العمل به " + salDateAr(salTwo().start) + ". " : "") + "يبقى لك فترة راتبٍ كاملة (نصف شهر)، وبعدها تقدر تغيّره.")) return;
  _plSet = true;
  paintPlan();
  try {
@@ -6149,6 +6176,7 @@ window.planPick = async function(c) {
    return;
   }
   _pl.plan = r.plan;
+  planGot_(r.plan);
   _myAt = 0;
   const x = r.plan.next;
   toast(x ? "تمّ. «" + PLAN_N[x.c] + "» يبدأ " + perStart(x.from) : "تمّ. نظامك «" + PLAN_N[r.plan.c] + "»", "ok");
@@ -6177,9 +6205,10 @@ function paintPlan() {
   return;
  }
  const w = salTwo(), c = st.c, x = P.next, M = _pl.cmp || {}, cur = salPer(st.today), z = w.s[w.s.length - 1], dis = _plSet ? " disabled" : "";
+ const pre = !st.live, soon = st.today < w.start, sel = pre && x ? x.c : P.c;
  const btn = k => k === P.c ? x ? '<button type="button" class="kv-b" style="width:100%;margin-top:12px" onclick="planPick(\'' + k + "')\"" + dis + ">ابقَ عليه وألغِ التغيير</button>" : "" : x && x.c === k ? "" : '<button type="button" class="cta cta-1" onclick="planPick(\'' + k + "')\"" + dis + ">اختر " + PLAN_N[k] + "</button>";
- const tag = k => k === P.c ? '<span class="tg">نظامك الآن</span>' : x && x.c === k ? '<span class="tg">يبدأ ' + perStart(x.from) + "</span>" : "";
- let h = '<div class="big"><div class="big-l">نظامك الآن</div><div class="big-v" style="font-size:1.9rem">' + PLAN_N[P.c] + '</div><div class="big-s">' + (x ? "ومن " + perStart(x.from) + " يصير <b>" + PLAN_N[x.c] + "</b>." : "يبقى حتى تختار غيره.") + "</div></div>";
+ const tag = k => pre ? k === sel ? '<span class="tg">' + (x ? "اخترته" : "نظامك") + "</span>" : "" : k === P.c ? '<span class="tg">نظامك الآن</span>' : x && x.c === k ? '<span class="tg">يبدأ ' + perStart(x.from) + "</span>" : "";
+ let h = pre ? '<div class="big"><div class="big-l">' + (x ? "اخترت" : "نظامك حين يبدأ الراتب") + '</div><div class="big-v" style="font-size:1.9rem">' + PLAN_N[sel] + '</div><div class="big-s">' + (x ? "يبدأ " + perStart(x.from) + ". وقبله، من " + salDateAr(c.start) + "، على " + PLAN_N[P.c] + "." : "الراتب يبدأ " + salDateAr(c.start) + ". ويبقى هذا نظامك حتى تختار غيره.") + "</div></div>" + '<div class="set"><div class="set-h" style="margin:0;font-size:.8rem">حتى ' + salDateAr(c.start) + " حسابك كما هو الآن، ولا يتغيّر عليك شيء. هنا تقارن وتختار من الآن.</div></div>" : '<div class="big"><div class="big-l">نظامك الآن</div><div class="big-v" style="font-size:1.9rem">' + PLAN_N[P.c] + '</div><div class="big-s">' + (x ? "ومن " + perStart(x.from) + " يصير <b>" + PLAN_N[x.c] + "</b>." : "يبقى حتى تختار غيره.") + "</div></div>";
  const best = M.ok && M.lad !== M.rat ? M.lad > M.rat ? "l" : "r" : "";
  h += '<div class="set"><div class="set-l">عملك في آخر 14 يوماً بالنظامين</div>' + (M.ok ? kv(PLAN_N.l, salN(M.lad), {
   sum: 1,
@@ -6188,17 +6217,23 @@ function paintPlan() {
   sum: 1,
   c: best === "r" ? "c-ok" : ""
  }) + '<div class="set-h" style="font-size:.78rem">تقديرٌ من طلباتك أنت: ' + ordN(M.n) + " في " + (M.days <= 10 ? M.days + " أيّام" : M.days + " يوماً") + "، وفي " + (M.st[2] || 0) + " منها أنجزت " + ordN(w.s[Math.min(2, w.s.length - 1)][0]) + " أو أكثر.</div>" : '<div class="set-h" style="font-size:.8rem">اعمل بضعة أيّامٍ أخرى لتظهر المقارنة.</div>') + "</div>";
- const card = (k, b) => '<div class="set opt' + (k === P.c ? " cur" : "") + '"><div class="set-l">' + PLAN_N[k] + tag(k) + "</div>" + b + btn(k) + "</div>";
- h += card("l", "<p>" + salN(w.base) + " لكلّ طلب، وفوقها مكافأةٌ تكبر كلّما أنجزت أكثر في اليوم. هذا أجر يومك كاملاً:</p>" + ladSteps(w, -1) + "<p>وكلّ طلبٍ بين الدرجات وبعد " + z[0] + " يزيد يومك " + salN(w.base) + ". المكافأة تحتاج أن تقبل " + Math.round(w.acc * 100) + "% من طلبات اليوم.</p><p><b>يناسبك</b> إذا أردت أجراً واضحاً تعرفه كلّ مساء.</p>");
+ const card = (k, b) => '<div class="set opt' + (k === sel ? " cur" : "") + '"><div class="set-l">' + PLAN_N[k] + tag(k) + "</div>" + b + btn(k) + "</div>";
+ h += card("l", "<p>" + salN(w.base) + " لكلّ طلب، وفوقها مكافأةٌ تكبر كلّما أنجزت أكثر في اليوم. هذا أجر يومك كاملاً:</p>" + ladSteps(w, -1) + "<p>وكلّ طلبٍ بين الدرجات وبعد " + z[0] + " يزيد يومك " + salN(w.base) + ". المكافأة تحتاج أن تقبل " + Math.round(w.acc * 100) + "% من طلبات اليوم.</p><p><b>يناسبك</b> إذا أردت أجراً واضحاً تعرفه كلّ مساء.</p>" + (soon ? "<p><b>يبدأ العمل به " + salDateAr(w.start) + ".</b></p>" : ""));
  h += card("r", "<p>" + salN(c.base) + " لكلّ طلب ويزيد مع المسافة، وفوقه مكافأةٌ على كلّ طلب حسب درجة أسبوعك: " + [ 1, 2, 3 ].map(t => SAL_T[t].n + " " + salN(c.bonus[t])).join("، ") + ".</p><p><b>يناسبك</b> إذا كنت تعمل كلّ يوم وتنافس على الذهبيّ والماسيّ.</p>");
  h += '<div class="set-h" style="text-align:center;padding:0 10px 14px">الاختيار يثبت فترة راتبٍ كاملة: من 1 إلى 15، أو من 16 إلى آخر الشهر.</div>';
  pgHtml("plBody", h);
 }
 
 PG_ON.pgPlan = () => {
+ try {
+  localStorage.setItem("suf_plan_seen", "1");
+ } catch (e) {}
+ mnDot_();
  paintPlan();
  planLoad();
 };
+
+const planCard_ = t => '<div class="set"><div class="set-l">نظامان للراتب</div><div class="set-h" style="font-size:.8rem">' + t + '</div><button type="button" class="kv-b" style="width:100%;margin-top:10px" onclick="openPg(\'pgPlan\')">قارن بينهما</button></div>';
 
 let _salDay = null;
 
@@ -6350,7 +6385,7 @@ function paintRate() {
 
 function mnDot_() {
  const st = salState(), i = insState(_insCfg || {}, _insAcc, srvNow()).state;
- document.getElementById("mnBtn").classList.toggle("al", st.live && (salOwe_() >= st.c.warn || salDue_() > 0) || fdSum_(_fd, _fdPaid, Date.now()).tot > 0 || i === "blocked" || i === "overdue" || i === "due_today");
+ document.getElementById("mnBtn").classList.toggle("al", st.live && (salOwe_() >= st.c.warn || salDue_() > 0) || salPlanOn(st) && !planSeen_() || fdSum_(_fd, _fdPaid, Date.now()).tot > 0 || i === "blocked" || i === "overdue" || i === "due_today");
 }
 
 window.paintMenu = function() {
@@ -6370,7 +6405,10 @@ window.paintMenu = function() {
  pgShow("mrPay", tell);
  pgShow("mrRate", st.live || st.trial);
  pgShow("mrPlan", salPlanOn(st));
- if (salPlanOn(st)) v("mrPlan", PLAN_N[salMode(st)]);
+ if (salPlanOn(st)) {
+  if (!st.live) planPeek_();
+  v("mrPlan", st.live ? PLAN_N[salMode(st)] : PLAN_N[_plC] || "اختر نظامك", planSeen_() ? "" : "c-ok");
+ }
  if (st.live) {
   const o = salOwe_(), k = salCls(o, c);
   v("mrEarn", salDue_() ? "جاهزٌ للاستلام" : salN(salEarn_()), "c-ok");
