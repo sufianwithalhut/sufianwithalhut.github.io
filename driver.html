@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.64-Plan";
+const CURRENT_APP_VERSION = "32.65-Plan";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -5955,14 +5955,16 @@ function salDash() {
 
 let _my = null, _myAt = 0, _myErr = false, _myBusy = false;
 
+const realDrv_ = () => /^7\d{9}$/.test(String(drv && drv.phone || ""));
+
 async function salMy(force) {
  const st = salState();
  if (!st.live && !st.trial || _myBusy || !force && _my && Date.now() - _myAt < 6e4) return;
- if (!/^7\d{9}$/.test(String(drv && drv.phone || ""))) {
+ if (!realDrv_()) {
   _my = {
    live: st.live,
    outs: [],
-   wks: [],
+   wks: [ {}, {}, {}, {} ],
    pers: [],
    pays: [],
    mv: [],
@@ -6111,7 +6113,7 @@ function planSeen_() {
 }
 
 function planPeek_() {
- if (_plPk || !drv || !/^7\d{9}$/.test(String(drv.phone || ""))) return;
+ if (_plPk || !realDrv_()) return;
  _plPk = true;
  get(ref(db, "sal/acct/" + drv.phone + "/plan")).then(s => {
   const p = s.val();
@@ -6131,7 +6133,21 @@ function planGot_(P) {
 async function planLoad(force) {
  const st = salState();
  if (!salPlanOn(st) || _plBusy || !force && _pl && Date.now() - _plAt < 10 * 6e4) return;
- if (!/^7\d{9}$/.test(String(drv && drv.phone || ""))) return;
+ if (!realDrv_()) {
+  _pl = _pl || {
+   plan: {
+    c: "r",
+    next: null
+   },
+   cmp: {
+    ok: false,
+    demo: true
+   }
+  };
+  _plAt = Date.now();
+  pgRe_();
+  return;
+ }
  _plBusy = true;
  _plErr = false;
  pgRe_();
@@ -6163,6 +6179,16 @@ window.planPick = async function(c) {
  if (!P || _plSet) return;
  const back = c === P.c, st = salState(), cur = salPer(st.today);
  if (!confirm(back ? "تلغي التغيير وتبقى على «" + PLAN_N[c] + "»؟" : "تختار «" + PLAN_N[c] + "»؟\n\n" + (c === "l" && st.today < salTwo().start ? "يبدأ العمل به " + salDateAr(salTwo().start) + ". " : "") + "يبقى لك فترة راتبٍ كاملة (نصف شهر)، وبعدها تقدر تغيّره.")) return;
+ if (!realDrv_()) {
+  _pl.plan = {
+   c: c,
+   next: null
+  };
+  planGot_(_pl.plan);
+  paintPlan();
+  toast("حساب تجربة: لا يُحفظ اختيارك", "warn");
+  return;
+ }
  _plSet = true;
  paintPlan();
  try {
@@ -6216,7 +6242,7 @@ function paintPlan() {
  }) + kv(PLAN_N.r, salN(M.rat), {
   sum: 1,
   c: best === "r" ? "c-ok" : ""
- }) + '<div class="set-h" style="font-size:.78rem">تقديرٌ من طلباتك أنت: ' + ordN(M.n) + " في " + (M.days <= 10 ? M.days + " أيّام" : M.days + " يوماً") + "، وفي " + (M.st[2] || 0) + " منها أنجزت " + ordN(w.s[Math.min(2, w.s.length - 1)][0]) + " أو أكثر.</div>" : '<div class="set-h" style="font-size:.8rem">اعمل بضعة أيّامٍ أخرى لتظهر المقارنة.</div>') + "</div>";
+ }) + '<div class="set-h" style="font-size:.78rem">تقديرٌ من طلباتك أنت: ' + ordN(M.n) + " في " + (M.days <= 10 ? M.days + " أيّام" : M.days + " يوماً") + "، وفي " + (M.st[2] || 0) + " منها أنجزت " + ordN(w.s[Math.min(2, w.s.length - 1)][0]) + " أو أكثر.</div>" : '<div class="set-h" style="font-size:.8rem">' + (M.demo ? "هذا حساب تجربة. المقارنة تظهر للكابتن الذي له طلبات." : "اعمل بضعة أيّامٍ أخرى لتظهر المقارنة.") + "</div>") + "</div>";
  const card = (k, b) => '<div class="set opt' + (k === sel ? " cur" : "") + '"><div class="set-l">' + PLAN_N[k] + tag(k) + "</div>" + b + btn(k) + "</div>";
  h += card("l", "<p>" + salN(w.base) + " لكلّ طلب، وفوقها مكافأةٌ تكبر كلّما أنجزت أكثر في اليوم. هذا أجر يومك كاملاً:</p>" + ladSteps(w, -1) + "<p>وكلّ طلبٍ بين الدرجات وبعد " + z[0] + " يزيد يومك " + salN(w.base) + ". المكافأة تحتاج أن تقبل " + Math.round(w.acc * 100) + "% من طلبات اليوم.</p><p><b>يناسبك</b> إذا أردت أجراً واضحاً تعرفه كلّ مساء.</p>" + (soon ? "<p><b>يبدأ العمل به " + salDateAr(w.start) + ".</b></p>" : ""));
  h += card("r", "<p>" + salN(c.base) + " لكلّ طلب ويزيد مع المسافة، وفوقه مكافأةٌ على كلّ طلب حسب درجة أسبوعك: " + [ 1, 2, 3 ].map(t => SAL_T[t].n + " " + salN(c.bonus[t])).join("، ") + ".</p><p><b>يناسبك</b> إذا كنت تعمل كلّ يوم وتنافس على الذهبيّ والماسيّ.</p>");
