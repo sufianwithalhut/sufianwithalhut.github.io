@@ -7660,10 +7660,11 @@ window.rateLoad = async function(wk) {
    h: Math.round((+w.h || 0) * 10) / 10,
    pk: +w.pk || 0,
    nos: +w.nos || 0,
-   acc: off >= c.acc_min_off ? (+w.c || 0) / off : null
+   acc: off >= c.acc_min_off ? (+w.c || 0) / off : null,
+   ln: +w.ln || 0
   };
   r.t = w.t != null ? +w.t : rateTier(r, c);
-  r.bonus = w.bonus != null ? +w.bonus : r.t === 4 ? 0 : c.bonus[r.t] * r.n;
+  r.bonus = w.bonus != null ? +w.bonus : r.t === 4 ? 0 : c.bonus[r.t] * Math.max(0, r.n - r.ln);
   r.name = rateName(p);
   return r;
  });
@@ -7677,7 +7678,7 @@ function a3RateRow(r) {
  const t = RATE_T[r.t], c = r.t === 0 ? [ "#fbe4e2", "#c4271d" ] : [ "#e9e9ee", "#3c3c43" ];
  return a3XCard("rt:" + r.p, {
   parts: [ {
-   info: [ [ "الهاتف", `<span dir="ltr">0${esc(r.p)}</span>` ], [ "طلبات", r.n ], [ "أيّام", r.d ], [ "ساعات", r.h ], [ "مساءً", r.pk ], [ "الغياب", r.nos ? String(r.nos) : "" ], [ "القبول", r.acc != null ? Math.round(r.acc * 100) + "%" : "" ], [ "المكافأة", r.bonus ? a3N(r.bonus) + " د.ع" : "—" ] ],
+   info: [ [ "الهاتف", `<span dir="ltr">0${esc(r.p)}</span>` ], [ "طلبات", r.n ], [ "أيّام", r.d ], [ "ساعات", r.h ], [ "مساءً", r.pk ], [ "الغياب", r.nos ? String(r.nos) : "" ], [ "القبول", r.acc != null ? Math.round(r.acc * 100) + "%" : "" ], [ "المكافأة", r.bonus ? a3N(r.bonus) + " د.ع" : "—" ], [ "النظام", r.ln ? r.ln >= r.n ? "سلّم اليوم" : "سلّم اليوم في " + r.ln + " من طلباته" : "" ] ],
    acts: [ [ "call", "اتّصال", a3Tel("0" + r.p) ] ]
   } ]
  }, {
@@ -7685,7 +7686,7 @@ function a3RateRow(r) {
    c: c
   }),
   t: esc(r.name || "—"),
-  sub: `<b style="color:${c[1]}">${esc(t[1])}</b> · ${r.d} أيّام · ${r.h} ساعة` + (r.nos ? ` · <b class="g-rd">غياب ${r.nos}</b>` : ""),
+  sub: `<b style="color:${c[1]}">${esc(t[1])}</b> · ${r.d} أيّام · ${r.h} ساعة` + (r.nos ? ` · <b class="g-rd">غياب ${r.nos}</b>` : "") + (r.ln ? " · <b>سلّم اليوم</b>" : ""),
   num: `<div class="k-v">${r.n}<small>طلب</small></div>` + (r.bonus ? `<div class="k-v">${a3N(r.bonus)}<small>مكافأة</small></div>` : "")
  });
 }
@@ -7703,7 +7704,7 @@ window.rateRender = function() {
   bon += r.bonus;
  });
  const tile = (i, cls) => `<div class="ak ${cls}"><div class="ak-ic">${RATE_T[i][0]}</div><div class="ak-n">${cnt[i]}</div><div class="ak-l">${RATE_T[i][1]}</div></div>`;
- document.getElementById("rateKpi").innerHTML = tile(3, "akb") + tile(2, "aka") + tile(1, "akg") + tile(0, "akr") + tile(4, "") + `<div class="ak"><div class="ak-ic"><span class="material-symbols-rounded">payments</span></div><div class="ak-n">${Math.round(bon).toLocaleString("en")}</div><div class="ak-l">مكافآت الأسبوع (د.ع)</div></div>`;
+ document.getElementById("rateKpi").innerHTML = tile(3, "akb") + tile(2, "aka") + tile(1, "akg") + tile(0, "akr") + tile(4, "") + `<div class="ak"><div class="ak-ic"><span class="material-symbols-rounded">payments</span></div><div class="ak-n">${Math.round(bon).toLocaleString("en")}</div><div class="ak-l">مكافآت الأسبوع (د.ع)</div></div>` + (rateRows.some(r => r.ln) ? `<div class="ak"><div class="ak-ic"><span class="material-symbols-rounded">stairs</span></div><div class="ak-n">${rateRows.filter(r => r.ln).length}</div><div class="ak-l">على سلّم اليوم</div></div>` : "");
  document.getElementById("rateFbar").innerHTML = `<button class="fp${rateF < 0 ? " on" : ""}" onclick="rateSetF(-1)">الكلّ ${rateRows.length}</button>` + [ 3, 2, 1, 0, 4 ].map(i => `<button class="fp${rateF === i ? " on" : ""}" onclick="rateSetF(${i})">${RATE_T[i][0]} ${RATE_T[i][1]} ${cnt[i]}</button>`).join("");
  const q = (document.getElementById("rateSch").value || "").trim();
  const L = rateRows.filter(r => (rateF < 0 || r.t === rateF) && (!q || r.name.indexOf(q) > -1 || r.p.indexOf(q.replace(/^0/, "")) > -1)).sort((a, b) => (b.t === 4 ? -1 : b.t) - (a.t === 4 ? -1 : a.t) || b.n - a.n);
