@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.61-Expect";
+const CURRENT_APP_VERSION = "32.62-Forgot";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -873,10 +873,13 @@ window.__SND = {
       <div class="lbl" id="rSlotsL">شفتك</div>
       <div id="rSlots" role="radiogroup" aria-labelledby="rSlotsL" style="margin-bottom:10px"></div>
     </div>
-    <button class="btn-clay bc-royal" id="authBtn" onclick="initAuth()" style="margin-top:8px;">
+    <button class="btn-clay bc-royal" id="authBtn" onclick="initAuth()" style="margin-top:8px;width:100%">
       <svg class="si" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
       تسجيل الدخول
     </button>
+    
+    <button type="button" class="hv-link dn" id="fgBtn" onclick="forgotPass_()">نسيت كلمة المرور؟</button>
+    <p class="dn" id="fgMsg" role="status" style="margin:12px 0 0;font-size:.88rem;font-weight:800;line-height:1.8;color:var(--ink);text-align:center"></p>
     
     <button type="button" class="hv-link" onclick="openHelpVid()">لا تعرف كيف تستخدم التطبيق؟<span class="hv-pi" aria-hidden="true"><svg viewBox="0 0 10 12"><path d="M0 0v12l10-6z"/></svg></span></button>
   </div>
@@ -3956,10 +3959,50 @@ function doAuth() {
  });
 }
 
+let _fgPh = "";
+
+function forgotShow_(phone) {
+ _fgPh = phone;
+ document.getElementById("fgMsg").classList.add("dn");
+ document.getElementById("fgBtn").classList.remove("dn");
+}
+
+function forgotHide_() {
+ _fgPh = "";
+ [ "fgBtn", "fgMsg" ].forEach(i => document.getElementById(i).classList.add("dn"));
+}
+
+document.getElementById("phone").addEventListener("input", forgotHide_);
+
+window.forgotPass_ = async function() {
+ const b = document.getElementById("fgBtn"), m = document.getElementById("fgMsg"), ph = _fgPh;
+ if (!ph || b.disabled) return;
+ const say = t => {
+  m.textContent = t;
+  m.classList.remove("dn");
+ };
+ b.disabled = true;
+ say("جارٍ الإرسال…");
+ try {
+  const r = await Promise.race([ httpsCallable(fns, "driverLogin")({
+   op: "forgot",
+   phone: ph
+  }), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 15e3)) ]), s = (r && r.data || {}).status;
+  if (s === "sent") {
+   b.classList.add("dn");
+   say("وصل طلبك. تتّصل بك الإدارة على رقمك وتعطيك كلمة مرورٍ جديدة.");
+  } else if (s === "office") say("حسابك موقوف. راجع الإدارة."); else if (s === "wait") say("أُرسلت طلباتٌ كثيرة من هذا المكان. انتظر ساعةً ثمّ أعد المحاولة."); else say("لم يصل الطلب. أعد المحاولة.");
+ } catch (e) {
+  say("تعذّر الاتّصال. تأكّد من الإنترنت وأعد المحاولة.");
+ }
+ b.disabled = false;
+};
+
 function onLogin(d, phone, pass) {
  loading(false);
+ if (d.status === "wrong_password" || d.status === "rate_limited") forgotShow_(phone); else forgotHide_();
  if (d.status === "wrong_password") return alert("❌ كلمة المرور غير صحيحة.");
- if (d.status === "rate_limited") return alert("🛡️ حُظرت المحاولات. انتظر 15 دقيقة.");
+ if (d.status === "rate_limited") return alert("🛡️ حُظرت المحاولات. انتظر 15 دقيقة، أو اضغط «نسيت كلمة المرور؟».");
  if (d.status === "no_password_set") return alert("🔒 " + (d.msg || "حسابك بلا كلمة مرور — راجع الإدارة لضبطها."));
  if (d.status === "active" || d.status === "inactive") {
   kickedClear_();
