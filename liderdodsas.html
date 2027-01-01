@@ -2845,6 +2845,10 @@ function attachDataListeners() {
   window._shOff = snap.val() === false;
   emgRecalc();
  });
+ listen("system_settings/flags/emg_open", snap => {
+  window._emgOpen = snap.val() === true;
+  emgRecalc();
+ });
  listen("system_settings/flags/emg_staff_ok", snap => {
   window._emgOk = snap.val() === true;
   emgRecalc();
@@ -5765,7 +5769,9 @@ let _emgUse = {}, _emgL = null, _emgTxt = "";
 
 const emgDay = () => new Date(Date.now() - 36e5).toISOString().slice(0, 10);
 
-const emgLeft = k => _emgUse.d === emgDay() ? Math.max(0, EMG_MAX - (Number(_emgUse[k]) || 0)) : EMG_MAX;
+const emgOpen = () => _emgUse.o === 1 && window._emgOpen === true;
+
+const emgLeft = k => emgOpen() ? Infinity : _emgUse.d === emgDay() ? Math.max(0, EMG_MAX - Math.max(Number(_emgUse[k]) || 0, Number(_emgUse["t" + k]) || 0)) : EMG_MAX;
 
 const emgMine = () => !!window._emerg && canDo("emg");
 
@@ -5777,10 +5783,12 @@ const emgAct = b => window._emerg ? staffCf(b) : staffAction(b);
 
 function emgSeen(d, k) {
  if (!d || !d.emg) return "";
+ if (d.emg.o === 1) return "";
  _emgUse = {
   d: emgDay(),
   a: d.emg.a,
-  c: d.emg.c
+  c: d.emg.c,
+  o: _emgUse.o
  };
  paintEmg();
  radarHtml = "";
@@ -5823,7 +5831,7 @@ function paintEmg() {
  const b = document.getElementById("emgBar");
  if (!b) return;
  if (!_emgTxt) _emgTxt = b.innerHTML;
- const h = emgMine() ? "🆘 وضع الطوارئ مفعّل والتوزيع آليّ. تستطيع التدخّل عند الحاجة. الباقي لك اليوم: تعيين <b>" + emgLeft("a") + "</b> من " + EMG_MAX + "، وإتمام <b>" + emgLeft("c") + "</b> من " + EMG_MAX + "." : _emgTxt;
+ const h = emgMine() && emgOpen() ? "🆘 وضع الطوارئ مفعّل والتوزيع آليّ. التعيين والإتمام مفتوحان لك بلا حدّ." : emgMine() ? "🆘 وضع الطوارئ مفعّل والتوزيع آليّ. تستطيع التدخّل عند الحاجة. الباقي لك اليوم: تعيين <b>" + emgLeft("a") + "</b> من " + EMG_MAX + "، وإتمام <b>" + emgLeft("c") + "</b> من " + EMG_MAX + "." : _emgTxt;
  if (b.innerHTML !== h) b.innerHTML = h;
  b.style.display = window._emerg ? "" : "none";
 }
@@ -5892,7 +5900,7 @@ window.forceComplete = async function(oId, el) {
  if (_ev && _ev.k === "red") {
   if (!confirm("⚠️ الكابتن ما زال عند المطعم — الطلب لم يُسلَّم غالباً.\nإنهاؤه الآن يجعل النظام يرسل له طلباً جديداً وهو يحمل هذا.\n\nهل سلّمه فعلاً؟")) return;
  } else if (window._emerg) {
-  if (!confirm("إتمام هذا الطلب؟\nالباقي لك اليوم في الطوارئ: " + emgLeft("c") + " من " + EMG_MAX + ".")) return;
+  if (!confirm("إتمام هذا الطلب؟" + (emgOpen() ? "" : "\nالباقي لك اليوم في الطوارئ: " + emgLeft("c") + " من " + EMG_MAX + "."))) return;
  } else if (!(_ev && _ev.k === "green")) {
   if (!confirm("تأكيد إكمال الطلب؟")) return;
  }
