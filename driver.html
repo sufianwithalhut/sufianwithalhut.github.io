@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://actions.google.com; connect-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebasedatabase.app wss://*.firebaseio.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://firebasestorage.googleapis.com https://*.firebasestorage.app https://securetoken.googleapis.com https://*.cloudfunctions.net https://*.run.app https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 
 <script>
-const CURRENT_APP_VERSION = "32.71-Waze";
+const CURRENT_APP_VERSION = "32.72-InsSat";
 
 window.APP_VERSION = CURRENT_APP_VERSION;
 
@@ -5323,11 +5323,25 @@ function insState(cfgRaw, acc, nowMs) {
  const expectedNow = Math.min(target, (weeksPast + (dueThis >= today && !fzIn(dueThis) ? 1 : 0)) * c.weekly);
  base.expected = expectedPast;
  base.due_date = dueThis;
+ let softWk = false;
+ if (c.soft_wk !== false && paid < expectedPast && today >= add(curW, 5)) {
+  const wed = add(curW, 4);
+  let hard = 0;
+  for (let w = startW; w <= curW; w = add(w, 7)) {
+   const d = add(w, base.day);
+   if (d < wed && !fzIn(d)) hard++;
+  }
+  softWk = paid >= Math.min(target, hard * c.weekly);
+ }
  const gu = /^\d{4}-\d{2}-\d{2}$/.test(String(c.grace_until || "")) ? String(c.grace_until) : "";
  if (paid < expectedPast) return gu && today <= gu ? Object.assign(base, {
   state: "overdue",
   owed: expectedPast - paid,
   block_from: add(gu, 1)
+ }) : softWk ? Object.assign(base, {
+  state: "overdue",
+  owed: expectedPast - paid,
+  block_from: add(curW, 7)
  }) : Object.assign(base, {
   state: "blocked",
   owed: expectedPast - paid
@@ -5371,7 +5385,7 @@ function paintInsurance() {
   const ST = {
    ok: "✅ قسط هذا الأسبوع مدفوع — شكراً لك.",
    upcoming: "🗓️ قسط هذا الأسبوع (" + insFmt(s.owed) + " د.ع) يوم " + (s.due_date ? insDateAr(s.due_date) : ""),
-   due_today: "⚠️ اليوم يوم قسطك (" + insFmt(s.owed) + " د.ع) — سلّمه للإدارة اليوم حتى لا يتوقّف استلامك للطلبات من باچر.",
+   due_today: "⚠️ اليوم يوم قسطك (" + insFmt(s.owed) + " د.ع) — سلّمه للإدارة اليوم حتى لا يتوقّف استلامك للطلبات من " + (s.day >= 4 && cfg.soft_wk !== false ? "يوم السبت" : "باچر") + ".",
    blocked: "🔴 قسط التأمين متأخّر (" + insFmt(s.owed) + " د.ع) — أنت غير مرئيّ للطلبات حتى تؤكّد الإدارة الاستلام.",
    overdue: "⚠️ قسط التأمين متأخّر (" + insFmt(s.owed) + " د.ع) — سلّمه للإدارة. هذا الأسبوع تنبيهٌ فقط وطلباتك مستمرّة، ومن يوم " + (s.block_from ? insDateAr(s.block_from) : "") + " يتوقّف استلامك للطلبات حتى تؤكّد الإدارة.",
    complete: "🎉 اكتمل تأمينك بالكامل — لا أقساط بعد اليوم.",

@@ -7779,11 +7779,25 @@ function insStateA(cfgRaw, acc, nowMs) {
  const expectedNow = Math.min(target, (weeksPast + (dueThis >= today && !fzIn(dueThis) ? 1 : 0)) * c.weekly);
  base.expected = expectedPast;
  base.due_date = dueThis;
+ let softWk = false;
+ if (c.soft_wk !== false && paid < expectedPast && today >= add(curW, 5)) {
+  const wed = add(curW, 4);
+  let hard = 0;
+  for (let w = startW; w <= curW; w = add(w, 7)) {
+   const d = add(w, base.day);
+   if (d < wed && !fzIn(d)) hard++;
+  }
+  softWk = paid >= Math.min(target, hard * c.weekly);
+ }
  const gu = /^\d{4}-\d{2}-\d{2}$/.test(String(c.grace_until || "")) ? String(c.grace_until) : "";
  if (paid < expectedPast) return gu && today <= gu ? Object.assign(base, {
   state: "overdue",
   owed: expectedPast - paid,
   block_from: add(gu, 1)
+ }) : softWk ? Object.assign(base, {
+  state: "overdue",
+  owed: expectedPast - paid,
+  block_from: add(curW, 7)
  }) : Object.assign(base, {
   state: "blocked",
   owed: expectedPast - paid
